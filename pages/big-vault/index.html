@@ -7,8 +7,8 @@
   <meta name="description" content="Big Vault (BVLT): Roster und Live-Ränge für THE FINALS.">
   <title>Big Vault · BVLT</title>
   <link rel="icon" href="./vault.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./vault.css?v=clean">
-  <script type="module" src="./ranks.js"></script>
+  <link rel="stylesheet" href="./vault.css?v=seasons">
+  <script type="module" src="./ranks.js?v=seasons"></script>
 </head>
 <body id="top">
   <a class="skip" href="#roster">Zum Roster</a>
@@ -36,9 +36,14 @@
       <div class="rank-bar" id="ranked">
         <div>
           <h2 id="roster-title">Roster</h2>
-          <p class="rank-mode">Ranked Cashout · Crossplay</p>
+          <p class="rank-mode" id="rank-mode">Ranked Cashout · Crossplay</p>
         </div>
-        <button class="pill" type="button" id="refresh">Aktualisieren</button>
+        <div class="rank-controls">
+          <label class="season-control" for="season"><span>Saison</span>
+            <span class="season-select"><select id="season"><option value="s12">Season 12</option></select></span>
+          </label>
+          <button class="pill" type="button" id="refresh">Aktualisieren</button>
+        </div>
       </div>
       <div class="roster-grid">
         <article class="player" data-player="MinkerPro99">
@@ -46,32 +51,40 @@
             <img class="portrait" src="./media/minkerpro99.webp" width="64" height="64" alt="" decoding="async">
             <div><h3>MinkerPro99</h3><p class="league" data-league>Wird geladen …</p></div>
           </div>
-          <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
+          <div class="player-stats">
+            <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt data-score-label>Rank Score</dt><dd data-score>–</dd></div></dl>
+            <span class="league-badge" data-league-badge aria-hidden="true" hidden></span>
+          </div>
         </article>
         <article class="player" data-player="BenjSolow">
           <div class="identity">
             <img class="portrait" src="./media/benjsolow.webp" width="64" height="64" alt="" decoding="async">
             <div><h3>BenjSolow</h3><p class="league" data-league>Wird geladen …</p></div>
           </div>
-          <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
+          <div class="player-stats">
+            <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt data-score-label>Rank Score</dt><dd data-score>–</dd></div></dl>
+            <span class="league-badge" data-league-badge aria-hidden="true" hidden></span>
+          </div>
         </article>
         <article class="player" data-player="Nussknacker07">
           <div class="identity">
             <img class="portrait" src="./media/nussknacker078.webp" width="64" height="64" alt="" decoding="async">
             <div><h3>Nussknacker07</h3><p class="league" data-league>Wird geladen …</p></div>
           </div>
-          <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
+          <div class="player-stats">
+            <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt data-score-label>Rank Score</dt><dd data-score>–</dd></div></dl>
+            <span class="league-badge" data-league-badge aria-hidden="true" hidden></span>
+          </div>
         </article>
       </div>
       <div class="rank-meta">
         <p id="feed-status" role="status" aria-live="polite">Leaderboard wird geladen …</p>
-        <p>Öffentliches Leaderboard: Top 10’000</p>
       </div>
       <noscript><p>Aktiviere JavaScript, um die Ranked-Daten zu laden.</p></noscript>
     </section>
   </main>
   <footer class="frame footer">
-    <a href="https://the-finals-leaderboard.com/">Leaderboard-Daten</a>
+    <a href="https://the-finals-leaderboard.com/">Leaderboard-Daten &amp; Rangabzeichen</a>
     <a href="https://www.reachthefinals.com/content-creators">Arena-Bild © Embark Studios</a>
   </footer>
 </body>

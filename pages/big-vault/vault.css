@@ -69,3 +69,26 @@ dd{font-weight:760;font-variant-numeric:tabular-nums}
   dl{border-left:0;border-top:1px solid var(--line);padding:.63rem 0 0}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important}}
+
+.rank-controls,.season-control{display:flex;align-items:center;gap:.65rem}
+.season-control>span:first-child{font-size:.875rem;color:var(--muted);font-weight:680}
+.season-select{position:relative;display:inline-flex}
+.season-select::after{content:"";position:absolute;top:calc(50% - 5px);right:13px;width:7px;height:7px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+#season{appearance:none;min-height:44px;border:1px solid #cacac4;border-radius:999px;background:#fff;color:var(--ink);font:750 .875rem/1.2 system-ui,sans-serif;padding:.58rem 2rem .58rem .92rem}
+#season:focus-visible{outline:3px solid #245bc3;outline-offset:4px}
+.player-stats{display:flex;align-items:center;justify-content:space-between;gap:.6rem;border-top:1px solid var(--line);padding-top:.7rem}
+.player-stats dl{flex:1;border:0;padding:0}
+.league-badge{flex:none;width:clamp(75px,7vw,96px);height:auto;aspect-ratio:1;background:url("./media/league-badges.webp") var(--badge-x,0%) var(--badge-y,0%)/500% 500% no-repeat}
+@media(max-width:700px){
+  .rank-bar{align-items:start;flex-wrap:wrap;gap:.75rem 1rem}
+  .rank-controls{margin-left:auto}
+}
+@media(max-width:640px){
+  .player{display:block}
+  .identity{margin-bottom:.68rem}
+  .league-badge{width:76px}
+}
+@media(max-width:420px){
+  .rank-controls{margin-left:0;justify-content:space-between;width:100%}
+  .rank-controls,.season-control{gap:.46rem}
+}
