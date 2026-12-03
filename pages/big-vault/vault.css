@@ -114,3 +114,41 @@ dd{margin:.13rem 0 0;font:800 1rem/1.4 var(--mono)}
 }
 @media(max-width:350px){.frame{width:calc(100% - 24px)}.hero-caption{font-size:.61rem}.brand small{display:none}.rank-bar{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Official arena photography and Steam roster portraits. */
+.hero{background:#281113}
+.hero::before{z-index:0;background:repeating-linear-gradient(153deg,transparent 0 24px,#ffe8d319 25px 26px,transparent 27px 61px)}
+.hero-map,.hero-map::after,.hero-map img{position:absolute;inset:0;width:100%;height:100%}
+.hero-map{z-index:-1;pointer-events:none}
+.hero-map img{object-fit:cover;object-position:58% 54%}
+.hero-map::after{content:"";background:linear-gradient(90deg,#160c11f8 0%,#180d12e8 24%,#2e1018ae 49%,#390d1850 78%,#24091352 100%),linear-gradient(0deg,#190810b0,transparent 40%);}
+.hero-content,.hero h1,.hero-caption{color:#fff6ec}
+.hero h1 span{color:#ff6954}
+.eyebrow span{background:#f84f3a;color:#170f13}
+.hero-button{background:#fff5e9;color:#171317;border-color:#fff5e9}
+.hero-button:hover:not(:disabled){background:#ffd5c8;color:#171317}
+.hero-caption{border-color:#fff5e94d}
+.hero-art img{filter:drop-shadow(0 18px 28px #17060ddb)}
+.arenas{padding-top:clamp(3.5rem,7vw,6rem)}
+.arena-head{margin-bottom:clamp(1.3rem,3vw,2.25rem)}
+.arena-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.75rem,1.8vw,1.25rem)}
+.arena-card{margin:0;position:relative;isolation:isolate;min-width:0;aspect-ratio:1.6;overflow:hidden;border-radius:20px;background:#19191d;color:#fff}
+.arena-card::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 32%,#121016e8);pointer-events:none}
+.arena-card img{width:100%;height:100%;display:block;object-fit:cover;transition:transform .45s}
+.arena-card:hover img{transform:scale(1.045)}
+.arena-card figcaption{position:absolute;z-index:1;inset:auto .95rem .8rem;font-size:clamp(1.1rem,2.2vw,1.53rem);font-weight:850;letter-spacing:-.03em}
+.roster{padding-top:clamp(3.15rem,6.4vw,5.7rem)}
+.player-art{--portrait:clamp(72px,9vw,116px)}
+.steam-avatar{width:var(--portrait);height:var(--portrait);display:block;object-fit:cover;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:23%;box-shadow:0 8px 22px #0c0c174f;background:#19191d}
+.player-art .initial{font-size:calc(var(--portrait)*.8)}
+.footer-links{display:flex;flex-wrap:wrap;gap:.5rem 1.1rem}
+@media(max-width:630px){
+  nav{gap:clamp(.48rem,2vw,.85rem)}nav a{font-size:.8rem}
+  .hero-map img{object-position:56% 55%}
+  .hero-map::after{background:linear-gradient(180deg,#180d12f5 1%,#1a0b12e8 24%,#42141f5e 64%,#180a13ad)}
+  .arena-grid{grid-template-columns:1fr;gap:.65rem}
+  .arena-card{aspect-ratio:2.3;border-radius:15px}
+  .arena-card figcaption{inset:auto .8rem .65rem}
+  .player-art{--portrait:clamp(50px,16vw,86px)}
+}
+@media(max-width:350px){.brand{font-size:.8rem}.brand img{width:24px;height:24px}}

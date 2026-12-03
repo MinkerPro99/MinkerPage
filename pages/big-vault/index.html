@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f5f5f0">
-  <meta name="description" content="Big Vault (BVLT), ein unabhängiges Team für THE FINALS. Roster und Live-Ränge für Ranked Cashout.">
+  <meta name="description" content="Big Vault (BVLT), ein unabhängiges Team für THE FINALS. Arena-Impressionen, Roster und Live-Ränge für Ranked Cashout.">
   <title>Big Vault · BVLT</title>
   <link rel="icon" href="./vault.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./vault.css?v=arena">
+  <link rel="stylesheet" href="./vault.css?v=maps">
   <script type="module" src="./ranks.js"></script>
 </head>
 <body id="top">
@@ -19,6 +19,7 @@
         <span>BIG VAULT<small>COMPETITIVE TEAM</small></span>
       </a>
       <nav aria-label="Hauptnavigation">
+        <a href="#arenas">Arenen</a>
         <a href="#roster">Roster</a>
         <a href="#ranked">Live-Ränge</a>
       </nav>
@@ -28,6 +29,10 @@
   <main>
     <div class="frame">
       <section class="hero" aria-labelledby="hero-title">
+        <picture class="hero-map" aria-hidden="true">
+          <source media="(max-width: 630px)" srcset="./media/fangwai-night-mobile.webp">
+          <img src="./media/fangwai-night.webp" width="1440" height="810" alt="" fetchpriority="high">
+        </picture>
         <div class="hero-content">
           <p class="eyebrow"><span>BVLT</span> / THE FINALS</p>
           <h1 id="hero-title">BIG<br>VAULT<span>.</span></h1>
@@ -36,9 +41,9 @@
         </div>
         <div class="hero-art" aria-hidden="true">
           <span class="speedline line-a"></span><span class="speedline line-b"></span>
-          <img src="./arena.svg" width="780" height="660" alt="" fetchpriority="high">
+          <img src="./arena.svg" width="780" height="660" alt="">
         </div>
-        <div class="hero-caption" aria-hidden="true"><span>BVLT // ARENA UNIT</span><span>RANKED CASHOUT</span></div>
+        <div class="hero-caption" aria-hidden="true"><span>FANGWAI CITY // NIGHT</span><span>RANKED CASHOUT</span></div>
       </section>
       <div class="match-strip" aria-label="Team, Spiel und Modus">
         <div><span>Team</span><strong>BVLT</strong></div>
@@ -46,6 +51,26 @@
         <div><span>Modus</span><strong>Ranked Cashout</strong></div>
       </div>
     </div>
+    <section class="arenas frame" id="arenas" aria-labelledby="arenas-title">
+      <div class="roster-head arena-head">
+        <div><p class="kicker">BILDER AUS THE FINALS</p><h2 id="arenas-title">Die Arenen.</h2></div>
+        <p>Von den engen Strassen Fangwai Citys bis zur künstlichen Skyline von Galaxy Estates.</p>
+      </div>
+      <div class="arena-grid">
+        <figure class="arena-card">
+          <img src="./media/fangwai-city.webp" width="680" height="383" alt="Strassenecke zwischen dicht stehenden Hochhäusern" loading="lazy" decoding="async">
+          <figcaption>Fangwai City</figcaption>
+        </figure>
+        <figure class="arena-card">
+          <img src="./media/starlight-hollow.webp" width="680" height="383" alt="Dunkles Dorf mit einem Kirchturm unter wolkigem Himmel" loading="lazy" decoding="async">
+          <figcaption>Starlight Hollow</figcaption>
+        </figure>
+        <figure class="arena-card">
+          <img src="./media/galaxy-estates.webp" width="680" height="383" alt="Futuristische Villen, ein Pool und eine Raumstation am Himmel" loading="lazy" decoding="async">
+          <figcaption>Galaxy Estates</figcaption>
+        </figure>
+      </div>
+    </section>
     <section class="roster frame" id="roster" aria-labelledby="roster-title">
       <div class="roster-head">
         <div><p class="kicker">BIG VAULT / ROSTER</p><h2 id="roster-title">Das Team.</h2></div>
@@ -57,19 +82,19 @@
       </div>
       <div class="roster-grid">
         <article class="player player-m" data-player="MinkerPro99">
-          <div class="player-art" aria-hidden="true"><span class="initial">M</span><span class="player-tag">BVLT</span></div>
+          <div class="player-art" aria-hidden="true"><span class="initial">M</span><img class="steam-avatar" src="./media/minkerpro99.webp" width="160" height="160" alt="" loading="lazy" decoding="async"><span class="player-tag">BVLT</span></div>
           <div class="player-body"><h3>MinkerPro99</h3><p class="league" data-league>Wird geladen …</p>
             <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
           </div>
         </article>
         <article class="player player-b" data-player="BenjSolow">
-          <div class="player-art" aria-hidden="true"><span class="initial">B</span><span class="player-tag">BVLT</span></div>
+          <div class="player-art" aria-hidden="true"><span class="initial">B</span><img class="steam-avatar" src="./media/benjsolow.webp" width="160" height="160" alt="" loading="lazy" decoding="async"><span class="player-tag">BVLT</span></div>
           <div class="player-body"><h3>BenjSolow</h3><p class="league" data-league>Wird geladen …</p>
             <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
           </div>
         </article>
         <article class="player player-n" data-player="Nussknacker07">
-          <div class="player-art" aria-hidden="true"><span class="initial">N</span><span class="player-tag">BVLT</span></div>
+          <div class="player-art" aria-hidden="true"><span class="initial">N</span><img class="steam-avatar" src="./media/nussknacker07.webp" width="160" height="160" alt="" loading="lazy" decoding="async"><span class="player-tag">BVLT</span></div>
           <div class="player-body"><h3>Nussknacker07</h3><p class="league" data-league>Wird geladen …</p>
             <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
           </div>
@@ -82,7 +107,8 @@
   <footer class="footer">
     <div class="frame footer-inner">
       <div><strong>BIG VAULT</strong><p>Unabhängiges Team für THE FINALS.</p></div>
-      <a href="https://the-finals-leaderboard.com/">Leaderboard-Daten: THE FINALS API</a>
+      <div class="footer-links"><a href="https://the-finals-leaderboard.com/">Leaderboard-Daten: THE FINALS API</a>
+      <a href="https://www.reachthefinals.com/content-creators">Arena-Bilder © Embark Studios</a></div>
     </div>
   </footer>
 </body>
