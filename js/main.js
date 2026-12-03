@@ -5,6 +5,8 @@ const routesByButtonId = {
   vocabularyBtn: 'pages/Vocabulary.html'
 };
 
+const bigVaultRoute = 'pages/big-vault/index.html';
+
 const routesByAccessKey = {
   IWannaStudy: 'pages/studyCallendar.html',
   StudyTrainer: 'pages/studyTrainer.html',
@@ -29,7 +31,10 @@ function checkPwaStatus() {
 // Navigates to the page associated with the entered access key.
 function connectWithAccessKey() {
   const key = document.getElementById('connectString')?.value.trim() || '';
-  const route = routesByAccessKey[key];
+  const teamKey = key.toUpperCase();
+  const route = teamKey === 'BVLT' || teamKey === 'CVLT'
+    ? bigVaultRoute
+    : Object.hasOwn(routesByAccessKey, key) ? routesByAccessKey[key] : null;
 
   if (route) {
     window.location.href = route;
@@ -49,6 +54,9 @@ function initializeMainLauncher() {
   });
 
   document.getElementById('connectBtn')?.addEventListener('click', connectWithAccessKey);
+  document.getElementById('connectString')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) connectWithAccessKey();
+  });
   window.addEventListener('appinstalled', () => {
     document.getElementById('install_button')?.setAttribute('hidden', '');
   });
