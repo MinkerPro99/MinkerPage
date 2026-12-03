@@ -3,113 +3,76 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f5f5f0">
-  <meta name="description" content="Big Vault (BVLT), ein unabhängiges Team für THE FINALS. Arena-Impressionen, Roster und Live-Ränge für Ranked Cashout.">
+  <meta name="theme-color" content="#f6f6f3">
+  <meta name="description" content="Big Vault (BVLT): Roster und Live-Ränge für THE FINALS.">
   <title>Big Vault · BVLT</title>
   <link rel="icon" href="./vault.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./vault.css?v=maps">
+  <link rel="stylesheet" href="./vault.css?v=clean">
   <script type="module" src="./ranks.js"></script>
 </head>
 <body id="top">
   <a class="skip" href="#roster">Zum Roster</a>
   <header class="top">
     <div class="frame nav-bar">
-      <a class="brand" href="#top" aria-label="Big Vault, Start">
-        <img src="./vault.svg" width="34" height="34" alt="">
-        <span>BIG VAULT<small>COMPETITIVE TEAM</small></span>
-      </a>
+      <a class="brand" href="#top" aria-label="Big Vault, Start"><img src="./vault.svg" width="32" height="32" alt="">Big Vault</a>
       <nav aria-label="Hauptnavigation">
-        <a href="#arenas">Arenen</a>
         <a href="#roster">Roster</a>
-        <a href="#ranked">Live-Ränge</a>
+        <a class="launcher" href="../../main.html" hidden data-launcher>MinkerPage</a>
       </nav>
-      <a class="launcher" href="../../main.html" hidden data-launcher>MinkerPage</a>
     </div>
   </header>
-  <main>
-    <div class="frame">
-      <section class="hero" aria-labelledby="hero-title">
-        <picture class="hero-map" aria-hidden="true">
-          <source media="(max-width: 630px)" srcset="./media/fangwai-night-mobile.webp">
-          <img src="./media/fangwai-night.webp" width="1440" height="810" alt="" fetchpriority="high">
-        </picture>
-        <div class="hero-content">
-          <p class="eyebrow"><span>BVLT</span> / THE FINALS</p>
-          <h1 id="hero-title">BIG<br>VAULT<span>.</span></h1>
-          <p class="hero-line">Drei Spieler. Ein Cashout.</p>
-          <a class="pill hero-button" href="#roster">Roster ansehen</a>
-        </div>
-        <div class="hero-art" aria-hidden="true">
-          <span class="speedline line-a"></span><span class="speedline line-b"></span>
-          <img src="./arena.svg" width="780" height="660" alt="">
-        </div>
-        <div class="hero-caption" aria-hidden="true"><span>FANGWAI CITY // NIGHT</span><span>RANKED CASHOUT</span></div>
-      </section>
-      <div class="match-strip" aria-label="Team, Spiel und Modus">
-        <div><span>Team</span><strong>BVLT</strong></div>
-        <div><span>Spiel</span><strong>THE FINALS</strong></div>
-        <div><span>Modus</span><strong>Ranked Cashout</strong></div>
-      </div>
-    </div>
-    <section class="arenas frame" id="arenas" aria-labelledby="arenas-title">
-      <div class="roster-head arena-head">
-        <div><p class="kicker">BILDER AUS THE FINALS</p><h2 id="arenas-title">Die Arenen.</h2></div>
-        <p>Von den engen Strassen Fangwai Citys bis zur künstlichen Skyline von Galaxy Estates.</p>
-      </div>
-      <div class="arena-grid">
-        <figure class="arena-card">
-          <img src="./media/fangwai-city.webp" width="680" height="383" alt="Strassenecke zwischen dicht stehenden Hochhäusern" loading="lazy" decoding="async">
-          <figcaption>Fangwai City</figcaption>
-        </figure>
-        <figure class="arena-card">
-          <img src="./media/starlight-hollow.webp" width="680" height="383" alt="Dunkles Dorf mit einem Kirchturm unter wolkigem Himmel" loading="lazy" decoding="async">
-          <figcaption>Starlight Hollow</figcaption>
-        </figure>
-        <figure class="arena-card">
-          <img src="./media/galaxy-estates.webp" width="680" height="383" alt="Futuristische Villen, ein Pool und eine Raumstation am Himmel" loading="lazy" decoding="async">
-          <figcaption>Galaxy Estates</figcaption>
-        </figure>
+  <main class="frame">
+    <section class="hero" aria-labelledby="hero-title">
+      <picture class="hero-map" aria-hidden="true">
+        <source media="(max-width: 640px)" srcset="./media/fangwai-night-mobile.webp">
+        <img src="./media/fangwai-night.webp" width="1440" height="810" alt="" fetchpriority="high">
+      </picture>
+      <div class="hero-title">
+        <p class="eyebrow">THE FINALS <span aria-hidden="true">·</span> BVLT</p>
+        <h1 id="hero-title">Big Vault</h1>
       </div>
     </section>
-    <section class="roster frame" id="roster" aria-labelledby="roster-title">
-      <div class="roster-head">
-        <div><p class="kicker">BIG VAULT / ROSTER</p><h2 id="roster-title">Das Team.</h2></div>
-        <p>Die drei Spieler von Big Vault und ihre Platzierungen im öffentlichen Crossplay-Leaderboard.</p>
-      </div>
+    <section class="roster" id="roster" aria-labelledby="roster-title">
       <div class="rank-bar" id="ranked">
-        <div><p class="rank-label">RANKED CASHOUT <span>·</span> CROSSPLAY</p><p class="feed-status" id="feed-status" role="status" aria-live="polite">Leaderboard wird geladen …</p></div>
-        <button class="pill rank-button" type="button" id="refresh">Aktualisieren</button>
+        <div>
+          <h2 id="roster-title">Roster</h2>
+          <p class="rank-mode">Ranked Cashout · Crossplay</p>
+        </div>
+        <button class="pill" type="button" id="refresh">Aktualisieren</button>
       </div>
       <div class="roster-grid">
-        <article class="player player-m" data-player="MinkerPro99">
-          <div class="player-art" aria-hidden="true"><span class="initial">M</span><img class="steam-avatar" src="./media/minkerpro99.webp" width="160" height="160" alt="" loading="lazy" decoding="async"><span class="player-tag">BVLT</span></div>
-          <div class="player-body"><h3>MinkerPro99</h3><p class="league" data-league>Wird geladen …</p>
-            <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
+        <article class="player" data-player="MinkerPro99">
+          <div class="identity">
+            <img class="portrait" src="./media/minkerpro99.webp" width="64" height="64" alt="" decoding="async">
+            <div><h3>MinkerPro99</h3><p class="league" data-league>Wird geladen …</p></div>
           </div>
+          <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
         </article>
-        <article class="player player-b" data-player="BenjSolow">
-          <div class="player-art" aria-hidden="true"><span class="initial">B</span><img class="steam-avatar" src="./media/benjsolow.webp" width="160" height="160" alt="" loading="lazy" decoding="async"><span class="player-tag">BVLT</span></div>
-          <div class="player-body"><h3>BenjSolow</h3><p class="league" data-league>Wird geladen …</p>
-            <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
+        <article class="player" data-player="BenjSolow">
+          <div class="identity">
+            <img class="portrait" src="./media/benjsolow.webp" width="64" height="64" alt="" decoding="async">
+            <div><h3>BenjSolow</h3><p class="league" data-league>Wird geladen …</p></div>
           </div>
+          <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
         </article>
-        <article class="player player-n" data-player="Nussknacker07">
-          <div class="player-art" aria-hidden="true"><span class="initial">N</span><img class="steam-avatar" src="./media/nussknacker07.webp" width="160" height="160" alt="" loading="lazy" decoding="async"><span class="player-tag">BVLT</span></div>
-          <div class="player-body"><h3>Nussknacker07</h3><p class="league" data-league>Wird geladen …</p>
-            <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
+        <article class="player" data-player="Nussknacker07">
+          <div class="identity">
+            <img class="portrait" src="./media/nussknacker078.webp" width="64" height="64" alt="" decoding="async">
+            <div><h3>Nussknacker07</h3><p class="league" data-league>Wird geladen …</p></div>
           </div>
+          <dl><div><dt>Rang</dt><dd data-rank>–</dd></div><div><dt>Rank Score</dt><dd data-score>–</dd></div></dl>
         </article>
       </div>
-      <p class="rank-note">Die öffentliche Rangliste zeigt nur die Top 10’000. Kein Eintrag bedeutet nicht automatisch «unranked».</p>
+      <div class="rank-meta">
+        <p id="feed-status" role="status" aria-live="polite">Leaderboard wird geladen …</p>
+        <p>Öffentliches Leaderboard: Top 10’000</p>
+      </div>
       <noscript><p>Aktiviere JavaScript, um die Ranked-Daten zu laden.</p></noscript>
     </section>
   </main>
-  <footer class="footer">
-    <div class="frame footer-inner">
-      <div><strong>BIG VAULT</strong><p>Unabhängiges Team für THE FINALS.</p></div>
-      <div class="footer-links"><a href="https://the-finals-leaderboard.com/">Leaderboard-Daten: THE FINALS API</a>
-      <a href="https://www.reachthefinals.com/content-creators">Arena-Bilder © Embark Studios</a></div>
-    </div>
+  <footer class="frame footer">
+    <a href="https://the-finals-leaderboard.com/">Leaderboard-Daten</a>
+    <a href="https://www.reachthefinals.com/content-creators">Arena-Bild © Embark Studios</a>
   </footer>
 </body>
 </html>
