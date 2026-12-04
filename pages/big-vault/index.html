@@ -7,35 +7,35 @@
   <meta name="description" content="Big Vault (BVLT): Roster und Live-Ränge für THE FINALS.">
   <title>Big Vault · BVLT</title>
   <link rel="icon" href="./vault.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./vault.css?v=gameplay">
+  <link rel="stylesheet" href="./vault.css?v=full-background">
   <script type="module" src="./ranks.js?v=seasons"></script>
-  <script type="module" src="./hero-motion.js?v=playlist"></script>
+  <script type="module" src="./hero-motion.js?v=full-background"></script>
 </head>
 <body id="top">
   <a class="skip" href="#roster">Zum Roster</a>
+  <div class="site-backdrop" aria-hidden="true">
+    <picture class="site-backdrop-still">
+      <source media="(max-width: 640px)" srcset="./media/fangwai-night-mobile.webp">
+      <img src="./media/fangwai-night.webp" width="1440" height="810" alt="" fetchpriority="high">
+    </picture>
+    <video class="site-backdrop-video" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback data-background-video data-src="./media/bvlt-custom-edit.mp4"></video>
+  </div>
   <header class="top">
     <div class="frame nav-bar">
       <a class="brand" href="#top" aria-label="Big Vault, Start"><img src="./vault.svg" width="32" height="32" alt="">Big Vault</a>
       <nav aria-label="Hauptnavigation">
         <a href="#roster">Roster</a>
         <a class="launcher" href="../../main.html" hidden data-launcher>MinkerPage</a>
+        <button class="background-toggle" type="button" data-background-toggle aria-label="Hintergrundvideo pausieren" title="Hintergrundvideo pausieren" hidden><span aria-hidden="true"></span></button>
       </nav>
     </div>
   </header>
   <main class="frame">
     <section class="hero" aria-labelledby="hero-title">
-      <picture class="hero-map" aria-hidden="true">
-        <source media="(max-width: 640px)" srcset="./media/fangwai-night-mobile.webp">
-        <img src="./media/fangwai-night.webp" width="1440" height="810" alt="" fetchpriority="high">
-      </picture>
-      <div class="hero-motion" aria-hidden="true" data-hero-motion>
-        <video muted playsinline preload="none" disablepictureinpicture disableremoteplayback data-hero-video data-clips="./media/bvlt-clip-1.mp4 ./media/bvlt-clip-2.mp4 ./media/bvlt-clip-3.mp4 ./media/bvlt-clip-4.mp4 ./media/bvlt-clip-5.mp4"></video>
-      </div>
       <div class="hero-title">
         <p class="eyebrow">THE FINALS <span aria-hidden="true">·</span> BVLT</p>
         <h1 id="hero-title">Big Vault</h1>
       </div>
-      <button class="hero-motion-toggle" type="button" data-hero-toggle hidden>Video pausieren</button>
     </section>
     <section class="roster" id="roster" aria-labelledby="roster-title">
       <div class="rank-bar" id="ranked">
