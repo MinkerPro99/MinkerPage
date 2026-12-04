@@ -7,8 +7,9 @@
   <meta name="description" content="Big Vault (BVLT): Roster und Live-Ränge für THE FINALS.">
   <title>Big Vault · BVLT</title>
   <link rel="icon" href="./vault.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./vault.css?v=dark">
+  <link rel="stylesheet" href="./vault.css?v=gameplay">
   <script type="module" src="./ranks.js?v=seasons"></script>
+  <script type="module" src="./hero-motion.js?v=gameplay"></script>
 </head>
 <body id="top">
   <a class="skip" href="#roster">Zum Roster</a>
@@ -27,10 +28,14 @@
         <source media="(max-width: 640px)" srcset="./media/fangwai-night-mobile.webp">
         <img src="./media/fangwai-night.webp" width="1440" height="810" alt="" fetchpriority="high">
       </picture>
+      <div class="hero-motion" aria-hidden="true" data-hero-motion>
+        <video muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback data-hero-video data-src="./media/bvlt-gameplay.mp4"></video>
+      </div>
       <div class="hero-title">
         <p class="eyebrow">THE FINALS <span aria-hidden="true">·</span> BVLT</p>
         <h1 id="hero-title">Big Vault</h1>
       </div>
+      <button class="hero-motion-toggle" type="button" data-hero-toggle hidden>Video pausieren</button>
     </section>
     <section class="roster" id="roster" aria-labelledby="roster-title">
       <div class="rank-bar" id="ranked">
