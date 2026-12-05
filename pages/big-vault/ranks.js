@@ -6,7 +6,9 @@ const format = new Intl.NumberFormat('de-CH');
 const normalize = (value) => String(value ?? '').trim().toLowerCase();
 const toText = (value) => typeof value === 'number' && Number.isFinite(value) ? format.format(value) : '–';
 const sortSeasons = (ids) => [...new Set(ids)].sort((a,b) => Number(b.slice(1)) - Number(a.slice(1)));
-export const knownSeasons = sortSeasons(Array.from({length: 12}, (_,i) => 's' + (i + 1)));
+const firstSeason = 6;
+const seasonNumber = (id) => Number(id.slice(1));
+export const knownSeasons = sortSeasons(Array.from({length: 12 - firstSeason + 1}, (_,i) => 's' + (i + firstSeason)));
 const seasonLabel = (id) => 'Season ' + id.slice(1);
 
 // Sprite cells follow this order; artwork from the Enhanced THE FINALS Leaderboard.
@@ -26,7 +28,7 @@ export function seasonMetric(season) {
 export function seasonsFromSpec(spec) {
   return sortSeasons(Object.entries(spec?.paths ?? {}).flatMap(([path, endpoint]) => {
     const match = path.match(/^\/v1\/leaderboard\/(s[1-9]\d{0,2})\/\{platform\}$/);
-    return match && endpoint?.get?.parameters?.some((p) => p.name === 'platform' && p.schema?.enum?.includes('crossplay'))
+    return match && seasonNumber(match[1]) >= firstSeason && endpoint?.get?.parameters?.some((p) => p.name === 'platform' && p.schema?.enum?.includes('crossplay'))
       ? [match[1]] : [];
   }));
 }
@@ -65,14 +67,15 @@ function paint(card, season, row, empty) {
 }
 
 function setup() {
-  const cards = [...document.querySelectorAll('[data-player]')];
+  const grid = document.querySelector('.roster-grid');
+  const allCards = [...(grid?.querySelectorAll('[data-player]') ?? [])];
   const status = document.getElementById('feed-status');
   const button = document.getElementById('refresh');
   const picker = document.getElementById('season');
   const mode = document.getElementById('rank-mode');
   const launcher = document.querySelector('[data-launcher]');
   if (launcher && document.documentElement.hasAttribute('data-minkerpage')) launcher.hidden = false;
-  if (!cards.length || !status || !button || !picker || !mode) return;
+  if (!allCards.length || !status || !button || !picker || !mode) return;
 
   let seasons = knownSeasons;
   let requested = new URLSearchParams(window.location.search).get('season');
@@ -98,6 +101,15 @@ function setup() {
   async function refresh(reason) {
     if (active) return;
     const current = season;
+    const number = seasonNumber(current);
+    const cards = allCards.filter((card) => {
+      const from = Number(card.dataset.rosterFrom ?? firstSeason);
+      const through = Number(card.dataset.rosterThrough ?? Infinity);
+      const inLineup = number >= from && number <= through;
+      card.hidden = !inLineup;
+      return inLineup;
+    });
+    grid.dataset.lineupSize = String(cards.length);
     const label = seasonLabel(current);
     const controller = new AbortController();
     active = controller;

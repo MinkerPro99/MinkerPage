@@ -111,3 +111,7 @@ body{position:relative;isolation:isolate;min-height:100vh}
 .background-toggle[data-paused]>span{width:0;height:0;margin-left:3px;border-style:solid;border-width:7px 0 7px 11px;border-color:transparent transparent transparent currentColor}
 @media(max-width:460px){nav{gap:.52rem}nav a{font-size:.81rem}.site-backdrop-still img,.site-backdrop-video{object-position:50% 50%}}
 @media(prefers-reduced-motion:reduce){.site-backdrop-video{display:none;transition:none}}
+
+/* Historical lineups can have two players instead of three. */
+.roster-grid[data-lineup-size="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:640px){.roster-grid[data-lineup-size="2"]{grid-template-columns:1fr}}
