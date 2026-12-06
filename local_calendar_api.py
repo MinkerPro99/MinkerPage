@@ -87,6 +87,7 @@ load_env_files()
 
 import requests as http_requests
 from flask import Flask, jsonify, request, send_file
+from big_vault_avatar import blueprint as big_vault_avatar_blueprint
 from mysql.connector import Error, pooling
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -136,6 +137,7 @@ STUDY_TRAINER_MAX_TEXT = env_int("STUDY_TRAINER_MAX_TEXT", 60000)
 DONE_MARKER = "\u2063\u2064\u2063"
 
 app = Flask(__name__)
+app.register_blueprint(big_vault_avatar_blueprint)
 
 pool = None
 
