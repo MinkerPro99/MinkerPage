@@ -130,3 +130,5 @@ nav a.app-download,.mobile-launcher{display:none}
   .nav-bar nav .launcher{display:none}
   html[data-minkerpage] .mobile-launcher{display:inline}
 }
+
+.hero-lockup{display:block;width:clamp(128px,18vw,214px);height:auto;filter:drop-shadow(0 4px 18px #08080b80)}

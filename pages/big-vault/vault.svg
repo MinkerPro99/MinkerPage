@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" fill="none">
-<defs>
- <linearGradient id="ice" x1="80" y1="65" x2="325" y2="345" gradientUnits="userSpaceOnUse"><stop stop-color="#f1fdff"/><stop offset=".48" stop-color="#a6eaff"/><stop offset="1" stop-color="#4798ff"/></linearGradient>
- <linearGradient id="dark" x1="77" y1="65" x2="312" y2="355" gradientUnits="userSpaceOnUse"><stop stop-color="#1b3853"/><stop offset="1" stop-color="#091421"/></linearGradient>
-</defs>
-<path d="M200 17 358 104v186l-158 93L42 290V104z" fill="#080e18" stroke="#437495" stroke-width="2"/>
-<path d="M200 32 344 112v170l-144 85-144-85V112z" fill="url(#dark)" stroke="#6db5d5" stroke-opacity=".56" stroke-width="2"/>
-<path d="m200 53 125 70v147l-125 73-125-73V123z" stroke="#8fe2ff" stroke-opacity=".27" stroke-width="1"/>
-<path fill-rule="evenodd" d="m96 140 59-34 47 27v42l-17 15 17 15v51l-47 28-59-34zm24 14v24h42l16-13v-17l-24-14zm0 48v34l34 20 24-14v-25l-16-15z" fill="url(#ice)"/>
-<path d="m207 142 29 16 23 65 26-79 29-16-47 127-17 10z" fill="url(#ice)"/>
-<path d="m259 223 8 32-17 10-43-123 29 16z" fill="#eefaff" fill-opacity=".19"/>
-<path d="m42 142 14-8v-22l25-14-1-15-38 21zm315 128-13 8-26 15v17l39-23z" fill="#aeefff"/>
-<path d="M200 19v13m0 335v14M42 290l14-8m288-170 14-8" stroke="#aeefff" stroke-opacity=".75" stroke-width="2"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="300 132 700 700" role="img" aria-label="Big Vault symbol"><g fill="#FEA802"><path d="M419 170H881L946 234V589H896V619L721 411V309H580V411L405 619V589H354V234Z" fill-rule="evenodd"/><path d="M610 340H690V434L871 655H430L610 434Z" fill-rule="evenodd"/><path d="M325 605H390V672H911V605H976V737L920 794H810L782 762H518L491 794H380L325 737Z" fill-rule="evenodd"/></g></svg>
