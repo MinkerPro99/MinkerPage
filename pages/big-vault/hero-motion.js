@@ -8,11 +8,18 @@ const largeScreen = matchMedia('(min-width: 900px)');
 if (background && video && toggle) {
   let userPaused = false, hasPlayed = false, failed = false;
   let ready = document.readyState === 'complete';
-  const source = () => {
+  const attempted = new Set();
+  const sources = () => {
     const slowNetwork = /^(slow-2g|2g|3g)$/.test(connection?.effectiveType ?? '')
       || (connection?.downlink > 0 && connection.downlink < 1.5);
-    return largeScreen.matches && !slowNetwork && video.dataset.srcHd
-      ? video.dataset.srcHd : video.dataset.src;
+    const canUseHd = largeScreen.matches && !slowNetwork;
+    const canUseFullHd = canUseHd && !(connection?.downlink > 0 && connection.downlink < 3)
+      && video.canPlayType('video/webm; codecs="vp9"') !== '';
+    return [
+      canUseFullHd && video.dataset.srcFullHd,
+      canUseHd && video.dataset.srcHd,
+      video.dataset.src,
+    ].filter(Boolean);
   };
   const allowed = () => !motion.matches && !connection?.saveData && !failed;
   const canPlay = () => allowed() && !document.hidden && !userPaused;
@@ -31,7 +38,10 @@ if (background && video && toggle) {
     if (!ready) return;
     if (!video.hasAttribute('src')) {
       video.muted = true;
-      video.src = source();
+      const next = sources().find((url) => !attempted.has(url));
+      if (!next) { failed = true; return; }
+      attempted.add(next);
+      video.src = next;
     }
     video.play().catch(() => { /* keep the still if autoplay is unavailable */ });
   }
@@ -44,10 +54,11 @@ if (background && video && toggle) {
   });
   video.addEventListener('error', () => {
     background.removeAttribute('data-playing');
-    if (video.getAttribute('src') === video.dataset.srcHd) {
-      video.src = video.dataset.src;
-    } else {
+    if (!video.hasAttribute('src')) return;
+    if (!sources().some((url) => !attempted.has(url))) {
       failed = true;
+    } else {
+      video.removeAttribute('src');
     }
     update();
   });
