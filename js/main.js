@@ -5,7 +5,7 @@ const routesByButtonId = {
   vocabularyBtn: 'pages/Vocabulary.html'
 };
 
-const swissVaultRoute = 'pages/big-vault/index.html';
+const swissVaultRoute = '/swissvault';
 
 const routesByAccessKey = {
   IWannaStudy: 'pages/studyCallendar.html',
