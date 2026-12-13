@@ -1,5 +1,6 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  RewriteOptions AllowNoSlash
 
   # Preserve query strings; browsers carry the original fragment forward.
   RewriteCond %{THE_REQUEST} "\s/+pages/big-vault(?:/index\.html|/)?(?:[?\s])" [NC]
