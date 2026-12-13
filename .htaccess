@@ -1,11 +1,9 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteOptions AllowNoSlash
 
   # Preserve query strings; browsers carry the original fragment forward.
-  RewriteCond %{THE_REQUEST} "\s/+pages/big-vault(?:/index\.html|/)?(?:[?\s])" [NC]
-  RewriteRule ^pages/big-vault(?:/index\.html|/)?$ /swissvault [R=302,L,NC]
+  RewriteCond %{THE_REQUEST} "\s/+pages/big-vault(?:/index\.html|/|/swissvault\.html)?(?:[?\s])" [NC]
+  RewriteRule ^pages/big-vault(?:/index\.html|/|/swissvault\.html)?$ /swissvault [R=302,L,NC]
 
-  RewriteRule ^swissvault/index\.html$ /swissvault [R=302,L]
-  RewriteRule ^swissvault$ swissvault/index.html [END]
+  RewriteRule ^swissvault(?:/index\.html)?/?$ pages/big-vault/swissvault.html [END]
 </IfModule>
