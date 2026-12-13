@@ -1,4 +1,4 @@
-const staticCacheName = 'site-static-v5';
+const staticCacheName = 'site-static-v6';
 
 const assets = [
   '/',
@@ -9,7 +9,7 @@ const assets = [
   '/css/main.css',
   '/js/app.js',
   '/js/index.js',
-  '/js/main.js',
+  '/js/main.js?v=chvlt',
   '/manifest.json',
   '/img/1kIcon.png'
 ];

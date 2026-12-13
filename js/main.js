@@ -5,7 +5,7 @@ const routesByButtonId = {
   vocabularyBtn: 'pages/Vocabulary.html'
 };
 
-const bigVaultRoute = 'pages/big-vault/index.html';
+const swissVaultRoute = 'pages/big-vault/index.html';
 
 const routesByAccessKey = {
   IWannaStudy: 'pages/studyCallendar.html',
@@ -32,8 +32,8 @@ function checkPwaStatus() {
 function connectWithAccessKey() {
   const key = document.getElementById('connectString')?.value.trim() || '';
   const teamKey = key.toUpperCase();
-  const route = teamKey === 'BVLT' || teamKey === 'CVLT'
-    ? bigVaultRoute
+  const route = ['CHVLT', 'BVLT', 'CVLT'].includes(teamKey)
+    ? swissVaultRoute
     : Object.hasOwn(routesByAccessKey, key) ? routesByAccessKey[key] : null;
 
   if (route) {
