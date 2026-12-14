@@ -1,8 +1,8 @@
 const api = 'https://api.the-finals-leaderboard.com';
 const club = 'cvlt';
 export const refreshInterval = 60_000;
-const clock = new Intl.DateTimeFormat('de-CH', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
-const format = new Intl.NumberFormat('de-CH');
+const clock = new Intl.DateTimeFormat('en-CH', {hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'});
+const format = new Intl.NumberFormat('en-CH');
 const normalize = (value) => String(value ?? '').trim().toLowerCase();
 const toText = (value) => typeof value === 'number' && Number.isFinite(value) ? format.format(value) : '–';
 const sortSeasons = (ids) => [...new Set(ids)].sort((a,b) => Number(b.slice(1)) - Number(a.slice(1)));
@@ -117,9 +117,9 @@ function setup() {
     button.disabled = true;
     mode.textContent = current === 's3' ? 'Ranked Terminal Attack · Crossplay'
       : /^s[12]$/.test(current) ? 'Ranked Tournament · Crossplay' : 'Ranked Cashout · Crossplay';
-    if (reason !== 'auto') status.textContent = label + ' · Wird abgerufen …';
+    if (reason !== 'auto') status.textContent = label + ' · Fetching ranks…';
     if (reason === 'change' || reason === 'initial') {
-      for (const card of cards) paint(card, current, null, 'Wird geladen …');
+      for (const card of cards) paint(card, current, null, 'Loading…');
     }
     const timeout = window.setTimeout(() => controller.abort(), 9_000);
     const results = await Promise.allSettled(cards.map((card) =>
@@ -133,17 +133,17 @@ function setup() {
       if (result.status === 'fulfilled') {
         cached.set(card, result.value);
         if (result.value) found += 1;
-        paint(card, current, result.value, 'Nicht im öffentlichen Leaderboard');
+        paint(card, current, result.value, 'Not on the public leaderboard');
       } else {
         failed += 1;
         const previous = cached.get(card);
         if (previous) stale = true;
-        paint(card, current, previous, 'Abruf fehlgeschlagen');
+        paint(card, current, previous, 'Could not load rank');
       }
     });
     status.textContent = failed
-      ? label + ' · ' + (failed === cards.length ? 'Leaderboard nicht erreichbar' : 'Einträge teilweise nicht erreichbar') + (stale ? ' · Letzte Werte angezeigt' : '')
-      : label + ' · ' + found + '/' + cards.length + ' im Leaderboard · Abgerufen um ' + clock.format(new Date());
+      ? label + ' · ' + (failed === cards.length ? 'Leaderboard unavailable' : 'Some ranks are unavailable') + (stale ? ' · Showing last known ranks' : '')
+      : label + ' · ' + found + '/' + cards.length + ' on the leaderboard · Updated at ' + clock.format(new Date());
     active = null;
     button.disabled = false;
   }

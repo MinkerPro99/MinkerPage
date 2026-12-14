@@ -7,7 +7,6 @@ const largeScreen = matchMedia('(min-width: 900px)');
 
 if (background && video && toggle) {
   let userPaused = false, hasPlayed = false, failed = false;
-  let ready = document.readyState === 'complete';
   const attempted = new Set();
   const sources = () => {
     const slowNetwork = /^(slow-2g|2g|3g)$/.test(connection?.effectiveType ?? '')
@@ -25,7 +24,7 @@ if (background && video && toggle) {
   const canPlay = () => allowed() && !document.hidden && !userPaused;
 
   function update() {
-    const label = userPaused ? 'Hintergrundvideo abspielen' : 'Hintergrundvideo pausieren';
+    const label = userPaused ? 'Play background video' : 'Pause background video';
     toggle.hidden = !hasPlayed || !allowed();
     toggle.setAttribute('aria-label', label);
     toggle.title = label;
@@ -35,7 +34,6 @@ if (background && video && toggle) {
       if (document.hidden || userPaused || !allowed()) background.removeAttribute('data-playing');
       return;
     }
-    if (!ready) return;
     if (!video.hasAttribute('src')) {
       video.muted = true;
       const next = sources().find((url) => !attempted.has(url));
@@ -66,6 +64,5 @@ if (background && video && toggle) {
   motion.addEventListener('change', update);
   connection?.addEventListener('change', update);
   document.addEventListener('visibilitychange', update);
-  if (!ready) window.addEventListener('load', () => { ready = true; update(); }, {once: true});
   update();
 }
