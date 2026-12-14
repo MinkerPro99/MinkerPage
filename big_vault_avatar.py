@@ -5,8 +5,10 @@ from time import monotonic
 
 import requests
 from flask import Blueprint, Response
+from swiss_vault_season_high import blueprint as season_high_blueprint
 
 blueprint = Blueprint("big_vault_avatar", __name__)
+blueprint.register_blueprint(season_high_blueprint)
 _PROFILE = "https://steamcommunity.com/profiles/76561199823369451/?xml=1"
 _ID = b"<steamID64>76561199823369451</steamID64>"
 _AVATAR = re.compile(

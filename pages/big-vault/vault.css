@@ -179,3 +179,11 @@ nav a.app-download,.mobile-launcher{display:none}
 }
 @keyframes vault-content{0%,58%{opacity:0}100%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.vault-intro-active .vault-intro{display:none}}
+
+.peak-control{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:0 .45rem;color:var(--ink);font:680 .875rem/1.2 system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+.peak-control[hidden]{display:none}
+.peak-control input{width:1.05rem;height:1.05rem;margin:0;accent-color:#ecac2c;cursor:pointer}
+.peak-control:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px;border-radius:.55rem}
+@media(max-width:470px){
+  .rank-controls{flex-wrap:wrap;justify-content:flex-start;margin-left:0;width:100%}
+}

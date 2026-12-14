@@ -51,11 +51,25 @@ export async function fetchPlayer(season, name, fullId, signal, fetcher = fetch)
   return pickPlayer(body.data, name, fullId);
 }
 
-function paint(card, season, row, empty) {
+export async function fetchSeasonHigh(season, signal, fetcher = fetch) {
+  const response = await fetcher('/api/swiss-vault/season-high?season=' + encodeURIComponent(season),
+    {signal, cache: 'no-cache', credentials: 'omit'});
+  if (!response.ok) throw new Error('Season high HTTP ' + response.status);
+  const body = await response.json();
+  if (body?.season !== season || !body.players || typeof body.players !== 'object' || Array.isArray(body.players))
+    throw new Error('Season high payload invalid');
+  return body.players;
+}
+
+function paint(card, season, row, empty, high = false) {
   const metric = seasonMetric(season);
-  card.querySelector('[data-league]').textContent = row?.league || empty;
-  card.querySelector('[data-rank]').textContent = Number.isInteger(row?.rank) ? '#' + format.format(row.rank) : '–';
-  card.querySelector('[data-score-label]').textContent = metric.label;
+  const final = high && row?.coverage === 'archive_final';
+  const rank = high && !final ? row?.bestRank : row?.rank;
+  card.querySelector('[data-league]').textContent = final ? row.league + ' · Final snapshot only' : row?.league || empty;
+  card.querySelector('[data-rank]').textContent = Number.isInteger(rank) ? '#' + format.format(rank) : '–';
+  const rankLabel = card.querySelector('[data-rank-label]');
+  if (rankLabel) rankLabel.textContent = final ? 'Final Rank' : high ? 'Best Rank' : 'Rank';
+  card.querySelector('[data-score-label]').textContent = final ? 'Final RS' : high ? 'Peak RS' : metric.label;
   card.querySelector('[data-score]').textContent = toText(row?.[metric.key]);
   const badge = card.querySelector('[data-league-badge]');
   const position = badgePosition(row?.league);
@@ -73,6 +87,13 @@ function setup() {
   const button = document.getElementById('refresh');
   const picker = document.getElementById('season');
   const mode = document.getElementById('rank-mode');
+  const highToggle = document.getElementById('season-high');
+  const peakControl = document.getElementById('peak-control');
+  const peakNote = document.getElementById('peak-note');
+  if (highToggle && peakControl) {
+    highToggle.checked = false;
+    peakControl.hidden = false;
+  }
   const launcher = document.querySelector('[data-launcher]');
   if (launcher && document.documentElement.hasAttribute('data-minkerpage')) launcher.hidden = false;
   if (!allCards.length || !status || !button || !picker || !mode) return;
@@ -83,6 +104,14 @@ function setup() {
   let active = null;
   let lastStarted = 0;
   let cached = new Map();
+  let warm = false;
+
+  function startChange() {
+    active?.abort();
+    active = null;
+    cached = new Map();
+    void refresh('change');
+  }
 
   function renderOptions() {
     picker.replaceChildren(...seasons.map((id) => new Option(seasonLabel(id), id)));
@@ -91,16 +120,15 @@ function setup() {
 
   function selectSeason(next) {
     if (!seasons.includes(next) || next === season) return;
-    active?.abort();
-    active = null;
     season = next;
-    cached = new Map();
-    void refresh('change');
+    startChange();
   }
 
   async function refresh(reason) {
     if (active) return;
     const current = season;
+    const high = highToggle?.checked === true;
+    if (peakNote) peakNote.hidden = !high;
     const number = seasonNumber(current);
     const cards = allCards.filter((card) => {
       const from = Number(card.dataset.rosterFrom ?? firstSeason);
@@ -117,33 +145,43 @@ function setup() {
     button.disabled = true;
     mode.textContent = current === 's3' ? 'Ranked Terminal Attack · Crossplay'
       : /^s[12]$/.test(current) ? 'Ranked Tournament · Crossplay' : 'Ranked Cashout · Crossplay';
-    if (reason !== 'auto') status.textContent = label + ' · Fetching ranks…';
+    if (reason !== 'auto') status.textContent = label + (high ? ' · Fetching season highs…' : ' · Fetching ranks…');
     if (reason === 'change' || reason === 'initial') {
-      for (const card of cards) paint(card, current, null, 'Loading…');
+      for (const card of cards) paint(card, current, null, 'Loading…', high);
     }
     const timeout = window.setTimeout(() => controller.abort(), 9_000);
-    const results = await Promise.allSettled(cards.map((card) =>
-      fetchPlayer(current, card.dataset.player, card.dataset.embarkId, controller.signal)));
+    // Let normal lineup visits contribute a server snapshot, without delaying live ranks.
+    if (!high && current === seasons[0] && !warm) {
+      warm = true;
+      void fetchSeasonHigh(current, AbortSignal.timeout(9_000)).catch(() => {}).finally(() => { warm = false; });
+    }
+    const highs = high ? fetchSeasonHigh(current, controller.signal) : null;
+    const results = await Promise.allSettled(cards.map((card) => {
+      const name = card.dataset.player;
+      return highs ? highs.then((rows) => Object.hasOwn(rows, name) ? rows[name] : null)
+        : fetchPlayer(current, name, card.dataset.embarkId, controller.signal);
+    }));
     window.clearTimeout(timeout);
-    if (active !== controller || season !== current) return;
+    if (active !== controller || season !== current || high !== (highToggle?.checked === true)) return;
 
     let failed = 0, found = 0, stale = false;
     results.forEach((result, i) => {
       const card = cards[i];
       if (result.status === 'fulfilled') {
         cached.set(card, result.value);
-        if (result.value) found += 1;
-        paint(card, current, result.value, 'Not on the public leaderboard');
+        if (result.value && (!high || result.value.coverage !== 'archive_final')) found += 1;
+        paint(card, current, result.value, high ? 'No recorded season high' : 'Not on the public leaderboard', high);
       } else {
         failed += 1;
         const previous = cached.get(card);
         if (previous) stale = true;
-        paint(card, current, previous, 'Could not load rank');
+        paint(card, current, previous, high ? 'Could not load season high' : 'Could not load rank', high);
       }
     });
     status.textContent = failed
-      ? label + ' · ' + (failed === cards.length ? 'Leaderboard unavailable' : 'Some ranks are unavailable') + (stale ? ' · Showing last known ranks' : '')
-      : label + ' · ' + found + '/' + cards.length + ' on the leaderboard · Updated at ' + clock.format(new Date());
+      ? label + ' · ' + (high ? 'Season highs unavailable' : failed === cards.length ? 'Leaderboard unavailable' : 'Some ranks are unavailable')
+        + (stale ? ' · Showing last loaded results' : '')
+      : label + ' · ' + found + '/' + cards.length + (high ? ' with observed highs' : ' on the leaderboard · Updated at ' + clock.format(new Date()));
     active = null;
     button.disabled = false;
   }
@@ -156,6 +194,7 @@ function setup() {
     window.history.replaceState(window.history.state, '', url);
     selectSeason(requested);
   });
+  highToggle?.addEventListener('change', startChange);
   button.addEventListener('click', () => void refresh('manual'));
   window.setInterval(() => { if (!document.hidden) void refresh('auto'); }, refreshInterval);
   document.addEventListener('visibilitychange', () => {

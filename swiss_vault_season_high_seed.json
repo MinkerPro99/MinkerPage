@@ -1,0 +1,64 @@
+{
+  "s12": {
+    "BenjSolow": {
+      "bestRank": 7944,
+      "coverage": "observed",
+      "league": "Platinum 1",
+      "rank": 7944,
+      "rankScore": 39713
+    },
+    "MinkerPro99": {
+      "bestRank": 7648,
+      "coverage": "observed",
+      "league": "Platinum 1",
+      "rank": 7648,
+      "rankScore": 39957
+    },
+    "Nussknacker07": {
+      "bestRank": 6624,
+      "coverage": "observed",
+      "league": "Diamond 4",
+      "rank": 6624,
+      "rankScore": 40286
+    }
+  },
+  "s8": {
+    "BenjSolow": {
+      "bestRank": 7647,
+      "coverage": "archive_final",
+      "league": "Platinum 2",
+      "rank": 7647,
+      "rankScore": 36700
+    },
+    "RageQuittBanana": {
+      "bestRank": 6950,
+      "coverage": "archive_final",
+      "league": "Platinum 2",
+      "rank": 6950,
+      "rankScore": 37300
+    }
+  },
+  "s9": {
+    "BenjSolow": {
+      "bestRank": 3789,
+      "coverage": "observed",
+      "league": "Diamond 4",
+      "rank": 3789,
+      "rankScore": 40370
+    },
+    "MinkerPro99": {
+      "bestRank": 5086,
+      "coverage": "observed",
+      "league": "Diamond 4",
+      "rank": 5086,
+      "rankScore": 40003
+    },
+    "RageQuittBanana": {
+      "bestRank": 4997,
+      "coverage": "observed",
+      "league": "Diamond 4",
+      "rank": 4997,
+      "rankScore": 40018
+    }
+  }
+}
