@@ -2,7 +2,7 @@
   color-scheme:dark;
   --bg:#101116; --ink:#f5f4f8; --muted:#b6b5c1; --line:#30323e;
   --surface:#191a22; --control:#22242e; --control-border:#76788b;
-  --accent:#fea802; --focus:#a4baff;
+  --accent:#ecac2c; --refresh:#d21f3c; --refresh-hover:#b51b34; --focus:#a4baff;
   --gutter:clamp(16px,4vw,52px);
 }
 *,*::before,*::after{box-sizing:border-box}
@@ -61,8 +61,8 @@ nav a:hover,.footer a:hover{color:var(--accent)}
 #roster-title{font-size:clamp(2rem,4vw,3.35rem);letter-spacing:-.067em;line-height:1.02;font-weight:860}
 .rank-mode,.rank-meta,.league,dt{color:var(--muted)}
 .rank-mode{font-size:.93rem;margin-top:.3rem}
-.pill{flex:none;min-height:44px;padding:.58rem 1rem;border:1px solid var(--accent);border-radius:999px;background:var(--accent);color:#211808;font:750 .875rem/1.2 system-ui,sans-serif}
-.pill:hover:not(:disabled){background:#ffc150;cursor:pointer}
+.pill{flex:none;min-height:44px;padding:.58rem 1rem;border:1px solid var(--refresh);border-radius:999px;background:var(--refresh);color:#fff;font:750 .875rem/1.2 system-ui,sans-serif}
+.pill:hover:not(:disabled){background:var(--refresh-hover);cursor:pointer}
 .pill:disabled{opacity:.6}
 .roster-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.8rem,2vw,1.15rem)}
 .player{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:clamp(.9rem,2vw,1.35rem)}
@@ -146,10 +146,10 @@ nav a.app-download,.mobile-launcher{display:none}
 @media (max-width:720px), (hover:none) and (pointer:coarse){
   nav a.app-download{
     display:inline-flex;justify-content:center;gap:.28rem;min-width:44px;padding:0 .55rem;
-    white-space:nowrap;border:1px solid #b17b29;border-radius:999px;color:var(--accent);
-    background:#fea80211;flex:none
+    white-space:nowrap;border:1px solid #b48237;border-radius:999px;color:var(--accent);
+    background:#ecac2c18;flex:none
   }
-  nav a.app-download:hover{background:#fea80222;color:#ffcf7b}
+  nav a.app-download:hover{background:#ecac2c26;color:#f1c66e}
 }
 @media (max-width:440px){
   .nav-bar nav .launcher{display:none}
