@@ -23,10 +23,11 @@
       setTimeout(finish, 1600);
     })();
   </script>
-  <link rel="stylesheet" href="/pages/big-vault/vault.css?v=line-up-intro">
+  <link rel="stylesheet" href="/pages/big-vault/vault.css?v=curved-header">
   <script type="module" src="/pages/big-vault/ranks.js?v=line-up-en"></script>
   <script type="module" src="/pages/big-vault/hero-motion.js?v=early-playback-en"></script>
   <script type="module" src="/pages/big-vault/steam-avatar.js"></script>
+  <script type="module" src="/pages/big-vault/header-menu.js"></script>
 </head>
 <body id="top">
   <a class="skip" href="#roster">Skip to Line Up</a>
@@ -41,17 +42,27 @@
     <img src="/pages/big-vault/chvlt-lockup.svg" width="916" height="939" alt="">
   </div>
   <header class="top">
-    <div class="frame nav-bar">
-      <a class="brand" href="#top" aria-label="Swiss Vault, top of page">Swiss Vault</a>
-      <nav aria-label="Main navigation">
-        <a href="#roster">Line Up</a>
-        <a class="launcher" href="/main.html" hidden data-launcher>MinkerPage</a>
-        <button class="background-toggle" type="button" data-background-toggle aria-label="Pause background video" title="Pause background video" hidden><span aria-hidden="true"></span></button>
-        <a class="app-download" href="/pages/big-vault/downloads/big-vault-1.4.apk" download="Swiss-Vault-1.4.apk" aria-label="Download the Android app" title="Download the Android app">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m-4-4l4 4 4-4M5 16v4h14v-4"/></svg><span>App</span>
-        </a>
-      </nav>
-    </div>
+    <details class="header-menu" data-header-menu>
+      <summary class="header-toggle" aria-label="Site menu">
+        <svg class="header-tab-surface" aria-hidden="true" width="64" height="27" viewBox="0 0 64 27">
+          <path d="M0 1C5.5 1 10 5.5 10 11V15C10 21.1 14.9 26 21 26H43C49.1 26 54 21.1 54 15V11C54 5.5 58.5 1 64 1"/>
+        </svg>
+        <svg class="header-chevron" aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="header-surface">
+        <div class="frame nav-bar">
+          <a class="brand" href="#top" aria-label="Swiss Vault, top of page"><img src="/pages/big-vault/vault.svg?v=chvlt" width="30" height="30" alt="">Swiss Vault</a>
+          <nav aria-label="Main navigation">
+            <a href="#roster">Line Up</a>
+            <a class="launcher" href="/main.html" hidden data-launcher>MinkerPage</a>
+            <button class="background-toggle" type="button" data-background-toggle aria-label="Pause background video" title="Pause background video" hidden><span aria-hidden="true"></span></button>
+            <a class="app-download" href="/pages/big-vault/downloads/big-vault-1.4.apk" download="Swiss-Vault-1.4.apk" aria-label="Download the Android app" title="Download the Android app">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m-4-4l4 4 4-4M5 16v4h14v-4"/></svg><span>App</span>
+            </a>
+          </nav>
+        </div>
+      </div>
+    </details>
   </header>
   <main class="frame">
     <section class="roster" id="roster" aria-labelledby="roster-title">
