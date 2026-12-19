@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'">
+<meta name="theme-color" content="#f2f5f1"><title>Cost Calculator</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#142d29;background:#f2f5f1;--ink:#142d29;--muted:#526a63;--line:#dce7e0;--accent:#136353;--white:#fff;--negative:#a1363d}*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #37a88d;outline-offset:3px}button:disabled{opacity:.55;cursor:default}[hidden]{display:none!important}header{border-bottom:1px solid var(--line);background:#fff}.bar{margin:auto;max-width:1160px;padding:14px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{display:flex;align-items:center;gap:11px;font-weight:800}.logo{display:grid;place-items:center;width:38px;height:38px;background:#d9efe5;color:#115846;border-radius:12px;font-size:21px}.small{font-size:.86rem;color:var(--muted)}.btn{background:white;border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-height:44px;font-weight:700}.primary{background:var(--accent);color:white;border-color:var(--accent)}.ghost{background:transparent}.danger{color:var(--negative)}main{max-width:1160px;margin:auto;padding:26px 24px;display:grid;grid-template-columns:255px minmax(0,1fr);gap:22px}aside,.panel,.empty{background:#fff;border:1px solid var(--line);border-radius:21px;padding:19px;min-width:0}aside{align-self:start}.aside-head,.section-head,.row,.actions,.profile{display:flex;align-items:center;gap:10px}.aside-head,.section-head,.row{justify-content:space-between}.actions{flex-wrap:wrap}.group-list{display:grid;gap:6px;margin-top:14px}.group{border:0;text-align:left;padding:12px;background:#f5f8f5;border-radius:12px;display:flex;justify-content:space-between;gap:6px;overflow-wrap:anywhere}.group[aria-current=true]{background:#d9efe5;color:#104c40;font-weight:800}.empty{text-align:center;padding:66px 20px}.empty .logo{margin:auto;width:60px;height:60px}.hero{border-radius:22px;padding:24px;background:linear-gradient(138deg,#103e35,#1a6755);color:white;margin-bottom:18px;overflow-wrap:anywhere}.hero .small{color:#c9e9df}.hero h1{margin:5px 0 12px;font-size:clamp(1.75rem,4vw,3rem);line-height:1.05;letter-spacing:-.045em}.hero .btn{color:#103e35}.hero .ghost{color:white;border-color:#7eb1a6}.summary{margin-top:22px;display:flex;flex-wrap:wrap;gap:12px 24px}.summary strong{display:block;font-size:1.45rem;letter-spacing:-.035em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}.panel h2,aside h2{font-size:1.04rem;margin:0}.row{padding:10px 0;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}.row:last-child{border-bottom:0}.row>div:first-child{min-width:0}.row .value{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.positive{color:#136353}.negative{color:var(--negative)}.dot{background:#e1f0e9;display:grid;place-items:center;border-radius:50%;min-width:32px;height:32px;font-size:.76rem;font-weight:800}.ledger .row{min-height:58px}.ledger .btn{min-height:38px;padding:8px 10px}.amount{font-weight:760}.name{display:block;font-weight:720}.search{min-width:0;width:min(220px,100%)}input:not([type=checkbox]),textarea,select{width:100%;min-height:42px;border:1px solid #c8d7d0;border-radius:10px;padding:9px 11px;background:white}textarea{resize:vertical}footer{max-width:1160px;margin:auto;padding:0 24px 24px;color:var(--muted);font-size:.82rem}dialog{width:min(550px,calc(100% - 18px));max-height:calc(100dvh - 18px);border:1px solid var(--line);border-radius:19px;padding:20px;color:var(--ink);background:white}dialog::backdrop{background:#142f2aa0}dialog h2{margin:0 0 12px}form{display:grid;gap:12px}label{display:grid;gap:5px;font-size:.9rem;font-weight:650}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.modal-buttons{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}.checks{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 9px}.split-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(72px,100px);align-items:center;gap:8px;padding:4px 0}.split-row label{display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}.split-row input[type=checkbox]{min-width:18px;min-height:18px;accent-color:var(--accent)}.error{color:var(--negative);margin:0}.chip{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;font-weight:800;background:#eaf3ed;color:#2b554a;padding:3px 7px;border-radius:7px}.group-list .small{margin:0}.help{line-height:1.5}.wrap{overflow-wrap:anywhere}@media(max-width:800px){main{grid-template-columns:1fr;gap:14px}.group-list{display:flex;overflow-x:auto}.group{flex:none;max-width:210px}.bar,main,footer{padding-left:14px;padding-right:14px}}@media(max-width:510px){.grid{grid-template-columns:1fr}.hero{padding:18px}.panel,aside{padding:15px}.bar .small{display:none}.ledger .section-head{flex-wrap:wrap}.ledger .value{margin-left:auto}.empty{padding:44px 16px}}@media print{header,aside,footer,.btn,.search,dialog{display:none!important}main{display:block}.hero{background:white;color:black;border:1px solid #aaa}.hero .small{color:#333}.panel{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="brand"><span class="logo" aria-hidden="true">÷</span><div>Cost Calculator<br><span class="small">Shared expenses</span></div></div><button class="btn ghost" id="data">Data &amp; backup</button></div></header>
+<main><aside><div class="aside-head"><h2>Groups</h2><button class="btn primary" id="new">+ New group</button></div><div class="group-list" id="groups"></div></aside><div id="view"></div></main>
+<footer>Expenses stay in this browser. No login, automatic sync, or payment processing.</footer>
+<dialog id="modal" aria-labelledby="modal-title"><div id="modal-body"></div></dialog>
+<input type="file" id="import" accept=".json,application/json" hidden><div id="announcement" role="status" hidden></div>
+<script>
+'use strict';
+const KEY='minkerpage.costcalculator.v1', $=s=>document.querySelector(s), MAX=1e9;
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const id=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
+const categories=['General','Food & drink','Groceries','Transport','Stay','Entertainment','Bills','Other'];
+const currencies=['CHF','EUR','USD','GBP','CAD','AUD','JPY','SEK','NOK','DKK','PLN','CZK','HUF','INR','MXN','BRL','SGD','AED','KWD'];
+const precision=c=>new Intl.NumberFormat('en',{style:'currency',currency:c}).resolvedOptions().maximumFractionDigits;
+const money=(x,c)=>new Intl.NumberFormat('en-CH',{style:'currency',currency:c}).format(x/10**precision(c));
+const units=(x,c)=>{const p=precision(c),s=String(x).trim().replace(',','.'); if(!new RegExp('^\\d{1,10}'+(p?'(?:\\.\\d{1,'+p+'})?':'')+'$').test(s))return NaN;const [a,b='']=s.split('.');const i=Number(a)*10**p+Number(b.padEnd(p,'0'));return i<=MAX?i:NaN};
+const decimal=(x,c)=>(x/10**precision(c)).toFixed(precision(c));
+const date=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const sum=a=>a.reduce((s,x)=>s+x,0);
+function split(total,weights){const all=sum(weights);if(!all)return null;const a=weights.map(w=>Math.floor(total*w/all)), rest=total-sum(a);const order=weights.map((w,i)=>[i,total*w%all]).sort((x,y)=>y[1]-x[1]||x[0]-y[0]);for(let i=0;i<rest;i++)a[order[i][0]]++;return a}
+function balances(g){const b=g.people.map(()=>0);for(const e of g.entries){e.paid.forEach((v,i)=>b[i]+=v-e.owed[i])}return b}
+function transfers(b){const sort=(a,z)=>z.v-a.v||a.i-z.i;const credit=b.flatMap((v,i)=>v>0?[{v,i}]:[]).sort(sort), debit=b.flatMap((v,i)=>v<0?[{v:-v,i}]:[]).sort(sort),r=[];let i=0,j=0;while(i<debit.length&&j<credit.length){const a=debit[i],z=credit[j],v=Math.min(a.v,z.v);r.push({from:a.i,to:z.i,v});if(!(a.v-=v))i++;if(!(z.v-=v))j++}return r}
+const clean=()=>({version:1,active:null,groups:[]});
+function valid(d){
+ const str=(s,n)=>typeof s==='string'&&s.trim().length>0&&s.length<=n, safeId=s=>str(s,100)&&/^[a-z0-9-]+$/i.test(s), num=x=>Number.isSafeInteger(x)&&x>=0&&x<=MAX;
+ return d?.version===1&&Array.isArray(d.groups)&&d.groups.length<=100&&new Set(d.groups.map(g=>g?.id)).size===d.groups.length&&d.groups.every(g=>
+ safeId(g?.id)&&str(g.title,80)&&/^[A-Z]{3}$/.test(g.currency)&&Array.isArray(g.people)&&g.people.length>=2&&g.people.length<=40&&g.people.every(n=>str(n,60))&&new Set(g.people.map(n=>n.toLowerCase())).size===g.people.length&&Array.isArray(g.entries)&&g.entries.length<=10000&&new Set(g.entries.map(e=>e?.id)).size===g.entries.length&&g.entries.every(e=>
+ safeId(e?.id)&&['expense','settlement'].includes(e.kind)&&str(e.title,100)&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&(!e.note||str(e.note,300))&&categories.includes(e.category)&&num(e.total)&&e.total>0&&[e.paid,e.owed].every(a=>Array.isArray(a)&&a.length===g.people.length&&a.every(num)&&sum(a)===e.total)&&
+ (e.kind!=='settlement'||(e.paid.filter(Boolean).length===1&&e.owed.filter(Boolean).length===1&&e.paid.indexOf(e.total)!==e.owed.indexOf(e.total)))));
+}
+let state=clean(), storageWarning='';
+try{const raw=localStorage.getItem(KEY);if(raw){const data=JSON.parse(raw);if(valid(data))state=data;else storageWarning='Saved data could not be read. Import a backup if needed.'}}catch{storageWarning='Browser storage is unavailable. Export a backup before closing.'}
+const group=()=>state.groups.find(g=>g.id===state.active)||state.groups[0];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));storageWarning=''}catch{storageWarning='Changes are not saved in this browser. Export a backup before closing.'}render()}
+const initials=s=>s.trim().split(/\s+/).slice(0,2).map(x=>[...x][0]||'').join('').toUpperCase();
+function render(){
+ const g=group();$('#groups').innerHTML=state.groups.map(x=>'<button class="group" data-group="'+esc(x.id)+'" aria-current="'+(g?.id===x.id)+'"><span>'+esc(x.title)+'</span><span class="small">'+esc(x.currency)+'</span></button>').join('')||'<p class="small">No groups yet</p>';
+ const warn=storageWarning?'<p role="alert" class="error">'+esc(storageWarning)+'</p>':'';
+ if(!g){$('#view').innerHTML=warn+'<section class="empty"><span class="logo" aria-hidden="true">÷</span><h1>Split the costs. Keep it simple.</h1><p class="small">Create a group for a trip, a household, or one shared bill.</p><button class="btn primary" data-do="new">Create a group</button></section>';return}
+ const b=balances(g), t=transfers(b), total=sum(g.entries.filter(e=>e.kind==='expense').map(e=>e.total)), m=v=>money(v,g.currency);
+ $('#view').innerHTML=warn+'<section class="hero"><span class="small">'+esc(g.currency)+'  /  '+g.people.length+' people</span><h1>'+esc(g.title)+'</h1><div class="actions"><button class="btn" data-do="expense">+ Add expense</button><button class="btn ghost" data-do="settle">Record payment</button><button class="btn ghost" data-do="manage">Manage group</button></div><div class="summary"><div><span class="small">Total spent</span><strong>'+m(total)+'</strong></div><div><span class="small">Still to settle</span><strong>'+m(sum(t.map(x=>x.v)))+'</strong></div></div></section>'+
+ '<div class="grid"><section class="panel"><h2>Balances</h2>'+b.map((v,i)=>'<div class="row"><div class="profile"><span class="dot" aria-hidden="true">'+esc(initials(g.people[i]))+'</span><span>'+esc(g.people[i])+'</span></div><div class="value '+(v<0?'negative':'positive')+'"><strong>'+m(Math.abs(v))+'</strong><br><span class="small">'+(v<0?'owes':v>0?'gets back':'settled')+'</span></div></div>').join('')+'</section><section class="panel"><h2>Suggested payments</h2>'+(t.length?t.map((x,i)=>'<div class="row"><div><strong>'+esc(g.people[x.from])+'</strong> → '+esc(g.people[x.to])+'<br><span class="small">'+m(x.v)+'</span></div><button class="btn" data-transfer="'+i+'">Record</button></div>').join(''):'<p class="small">Everyone is settled up.</p>')+'</section></div>'+
+ '<section class="panel ledger"><div class="section-head"><h2>Activity</h2><div class="search"><input id="search" aria-label="Search expenses" placeholder="Search expenses"></div></div><div id="entries"></div></section>';
+ entries(g,'');$('#search').addEventListener('input',e=>entries(g,e.target.value));
+}
+function entries(g,q){
+ const rows=g.entries.slice().reverse().sort((a,b)=>b.date.localeCompare(a.date)).filter(e=>[e.title,e.note||'',e.category,e.date,...g.people.filter((n,i)=>e.paid[i]>0)].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
+ $('#entries').innerHTML=rows.map(e=>'<div class="row"><div><strong class="wrap">'+esc(e.title)+'</strong><br><span class="small">'+esc(e.date)+' · '+esc(e.kind==='settlement'?'Payment':e.category)+' · '+esc(g.people.filter((n,i)=>e.paid[i]>0).join(', '))+'</span>'+(e.note?'<br><span class="small wrap">'+esc(e.note)+'</span>':'')+'</div><strong class="value">'+money(e.total,g.currency)+'</strong><button class="btn" data-entry="'+esc(e.id)+'" aria-label="Edit '+esc(e.title)+'">Edit</button></div>').join('')||'<p class="small">'+(q?'No matching entries.':'No expenses or payments yet.')+'</p>';
+}
+const modal=$('#modal');
+function form(title,body,submit,onSave,setup){
+ $('#modal-body').innerHTML='<h2 id="modal-title">'+esc(title)+'</h2><form>'+body+'<p class="error" role="alert" hidden></p><div class="modal-buttons"><button class="btn ghost" type="button" data-close>Cancel</button>'+(submit?'<button class="btn primary" type="submit">'+esc(submit)+'</button>':'')+'</div></form>';
+ const f=modal.querySelector('form');const err=m=>{f.querySelector('.error').hidden=false;f.querySelector('.error').textContent=m};
+ f.addEventListener('submit',e=>{e.preventDefault();if(!onSave)return;try{onSave(f,new FormData(f));modal.close();save()}catch(x){err(x.message||'Could not save.')}});
+ modal.querySelector('[data-close]').onclick=()=>modal.close(); if(!modal.open)modal.showModal();if(setup)setup(f,err);
+}
+function newGroup(g){
+ form(g?'Manage group':'New group','<label>Group name<input name="title" maxlength="80" required value="'+esc(g?.title||'')+'"></label>'+(g?'<p class="small">Currency: '+esc(g.currency)+'</p>':'<label>Currency<select name="currency">'+currencies.map(c=>'<option>'+c+'</option>').join('')+'</select></label>')+
+ '<label>'+(g?'Add people (optional)':'People (one name per line)')+'<textarea name="people" rows="4" placeholder="Livio&#10;Alex"></textarea></label>'+
+ (g?'<p class="small">Current members: '+esc(g.people.join(', '))+'</p><button type="button" class="btn danger" id="delete-group">Delete group</button>':''),g?'Save changes':'Create group',
+ (f,d)=>{const title=d.get('title').trim(), newNames=d.get('people').split(/[\n,]/).map(s=>s.trim()).filter(Boolean), people=[...(g?.people||[]),...newNames];
+ if(!title)throw Error('Enter a group name.');if(people.length<2||people.length>40||people.some(n=>n.length>60)||new Set(people.map(n=>n.toLowerCase())).size!==people.length)throw Error('Enter 2–40 distinct names, each at most 60 characters.');
+ if(g){g.title=title;g.people=people;g.entries.forEach(e=>{for(const key of ['paid','owed'])e[key].push(...newNames.map(()=>0))})}
+ else{if(state.groups.length>=100)throw Error('This browser can store up to 100 groups.');const x={id:id(),title,currency:d.get('currency'),people,entries:[]};state.groups.push(x);state.active=x.id}
+ },f=>{if(g)f.querySelector('#delete-group').onclick=()=>{if(confirm('Delete '+g.title+' and all of its expenses?')){state.groups=state.groups.filter(x=>x.id!==g.id);state.active=state.groups[0]?.id||null;modal.close();save()}}});
+}
+const options=(g,n)=>g.people.map((x,i)=>'<option value="'+i+'" '+(i===n?'selected':'')+'>'+esc(x)+'</option>').join('');
+function editor(g,e,kind='expense',t){
+ const p=g.people, c=g.currency, edit=!!e, settle=kind==='settlement', opt=(s,n)=>'<select name="'+s+'">'+options(g,n)+'</select>', input=(n,v,label)=>'<input name="'+n+'" inputmode="decimal" maxlength="14" value="'+esc(v||'')+'" aria-label="'+esc(label)+'">';
+ const oldPaid=e?.paid||[],oldOwed=e?.owed||[], multi=oldPaid.filter(Boolean).length>1;
+ const common='<div class="two"><label>Amount ('+esc(c)+')'+input('amount',e?decimal(e.total,c):t?decimal(t.v,c):'','Amount')+'</label><label>Date<input type="date" required name="date" value="'+esc(e?.date||date())+'"></label></div>';
+ const note='<label>Note (optional)<textarea name="note" maxlength="300" rows="2">'+esc(e?.note||'')+'</textarea></label>';
+ const del=edit?'<button type="button" class="btn danger" id="delete-entry">Delete entry</button>':'';
+ const details=settle?'<div class="two"><label>From'+opt('from',e?oldPaid.indexOf(e.total):t?.from??0)+'</label><label>To'+opt('to',e?oldOwed.indexOf(e.total):t?.to??1)+'</label></div>':
+ '<div class="two"><label>Paid by'+opt('payer',e?Math.max(0,oldPaid.findIndex(Boolean)):0)+'</label><label>Category<select name="category">'+categories.map(x=>'<option '+(x===e?.category?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label></div>'+
+ '<label class="profile"><input type="checkbox" name="multi" '+(multi?'checked':'')+'> Multiple payers</label><div id="paid-list" class="checks" '+(multi?'':'hidden')+'>'+p.map((n,i)=>'<div class="split-row"><span>'+esc(n)+'</span>'+input('p'+i,oldPaid[i]?decimal(oldPaid[i],c):'','Paid by '+n)+'</div>').join('')+'</div>'+
+ '<label>Split method<select name="method"><option value="equal">Equally</option><option value="exact" '+(edit?'selected':'')+'>Exact amounts</option><option value="percent">Percentages</option><option value="shares">Shares</option></select></label><div class="checks">'+p.map((n,i)=>'<div class="split-row"><label><input type="checkbox" name="take'+i+'" '+(!edit||oldOwed[i]>0?'checked':'')+'>'+esc(n)+'</label><span class="weight" '+(edit?'':'hidden')+'>'+input('w'+i,edit&&oldOwed[i]?decimal(oldOwed[i],c):'',n+' split value')+'</span></div>').join('')+'</div>';
+ form(settle?(edit?'Edit payment':'Record payment'):(edit?'Edit expense':'Add expense'),
+ (settle?'':'<label>Description<input required maxlength="100" name="title" value="'+esc(e?.title||'')+'" placeholder="e.g. Dinner"></label>')+common+details+note+del,edit?'Save changes':settle?'Record payment':'Add expense',
+ (f,d)=>{const total=units(d.get('amount'),c);if(!Number.isInteger(total)||total<=0)throw Error('Enter a valid positive amount.');
+ let paid=p.map(()=>0),owed=p.map(()=>0), title='Payment', category='General';
+ if(settle){const a=Number(d.get('from')),b=Number(d.get('to'));if(a===b)throw Error('Choose two different people.');paid[a]=total;owed[b]=total;title=p[a].slice(0,43)+' paid '+p[b].slice(0,43)}
+ else{title=d.get('title').trim();category=d.get('category');if(!title)throw Error('Enter a description.');
+ if(d.has('multi')){paid=p.map((_,i)=>d.get('p'+i).trim()?units(d.get('p'+i),c):0);if(paid.some(x=>!Number.isInteger(x))||sum(paid)!==total)throw Error('The paid amounts must add up to the expense total.')}
+ else paid[Number(d.get('payer'))]=total;
+ const method=d.get('method');if(!p.some((_,i)=>d.has('take'+i)))throw Error('Select at least one person.');
+ if(method==='exact'){owed=p.map((_,i)=>d.has('take'+i)?units(d.get('w'+i),c):0);if(owed.some(x=>!Number.isInteger(x))||sum(owed)!==total)throw Error('Exact amounts must add up to the expense total.')}
+ else{const w=p.map((_,i)=>{if(!d.has('take'+i))return 0;if(method==='equal')return 1;const s=d.get('w'+i).trim().replace(',','.');if(!/^\d{1,5}(?:\.\d{1,2})?$/.test(s))return NaN;return Math.round(Number(s)*100)});
+ if(w.some(x=>!Number.isInteger(x)||x>1e6)||!sum(w))throw Error('Enter valid nonnegative split values.');if(method==='percent'&&sum(w)!==10000)throw Error('Percentages must add up to 100%.');owed=split(total,w)}
+ }
+ const item={id:e?.id||id(),kind,title,date:d.get('date'),category,total,paid,owed,note:d.get('note').trim()};if(edit)g.entries[g.entries.indexOf(e)]=item;else{if(g.entries.length>=10000)throw Error('This group has reached 10,000 entries.');g.entries.push(item)}
+ },f=>{
+ if(!settle){f.elements.multi.onchange=()=>{f.querySelector('#paid-list').hidden=!f.elements.multi.checked;f.elements.payer.disabled=f.elements.multi.checked};f.elements.multi.onchange();
+ let previous=f.elements.method.value;f.elements.method.onchange=()=>{const method=f.elements.method.value;f.querySelectorAll('.weight').forEach(x=>{x.hidden=method==='equal';if(method!==previous&&method!=='equal')x.querySelector('input').value=''});previous=method}}
+ if(edit)f.querySelector('#delete-entry').onclick=()=>{if(confirm('Delete this entry?')){g.entries=g.entries.filter(x=>x.id!==e.id);modal.close();save()}}
+ });
+}
+function download(name,body,type){const url=URL.createObjectURL(new Blob([body],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+const csvcell=x=>{const s=String(x);return '"'+(/^[\s]*[=+\-@]|^[\t\r\n]/.test(s)?"'":'')+s.replace(/"/g,'""')+'"'};
+function exportCsv(g){const rows=[['Date','Type','Description','Category','Currency','Amount','Paid by','Split between','Note']];for(const e of g.entries)rows.push([e.date,e.kind,e.title,e.category,g.currency,decimal(e.total,g.currency),g.people.map((p,i)=>e.paid[i]?p+': '+decimal(e.paid[i],g.currency):'').filter(Boolean).join('; '),g.people.map((p,i)=>e.owed[i]?p+': '+decimal(e.owed[i],g.currency):'').filter(Boolean).join('; '),e.note||'']);download('cost-calculator.csv','\ufeff'+rows.map(r=>r.map(csvcell).join(',')).join('\r\n'),'text/csv;charset=utf-8')}
+function dataDialog(){form('Data & backup','<p class="small help">Everything is stored in this browser. Export a JSON backup to move it to another device. Import replaces the current data; it does not sync or merge.</p><div class="actions"><button class="btn" type="button" id="backup">Export backup</button><button class="btn" type="button" id="restore">Import backup</button>'+(group()?'<button class="btn" type="button" id="csv">Export group CSV</button>':'')+'<button class="btn danger" type="button" id="wipe">Clear this browser’s data</button></div>',null,null,(f,err)=>{
+ f.querySelector('#backup').onclick=()=>download('cost-calculator-backup.json',JSON.stringify(state,null,2),'application/json');
+ f.querySelector('#restore').onclick=()=>$('#import').click();
+ f.querySelector('#csv')?.addEventListener('click',()=>exportCsv(group()));
+ f.querySelector('#wipe').onclick=()=>{if(!confirm('Permanently clear all Cost Calculator data from this browser? Downloaded files are not deleted.'))return;try{localStorage.removeItem(KEY)}catch{err('Browser storage could not be cleared.');return}state=clean();storageWarning='';modal.close();render()};
+ });}
+$('#import').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;try{if(f.size>5000000)throw Error('Backup is too large.');const next=JSON.parse(await f.text());if(!valid(next))throw Error('This is not a valid Cost Calculator backup.');if(!confirm('Replace this browser’s data with the backup?'))return;state=next;modal.close();save()}catch(e){const p=modal.querySelector('.error');if(p){p.hidden=false;p.textContent=e.message}}};
+$('#new').onclick=()=>newGroup();$('#data').onclick=dataDialog;
+document.addEventListener('click',ev=>{const a=ev.target.closest('button[data-group],button[data-do],button[data-transfer],button[data-entry]');if(!a)return;const ds=a.dataset,g=group();
+ if(ds.group){state.active=ds.group;save();return}if(ds.do==='new'){newGroup();return}if(!g)return;
+ if(ds.do==='expense')editor(g);if(ds.do==='settle')editor(g,null,'settlement');if(ds.do==='manage')newGroup(g);
+ if(ds.transfer!==undefined)editor(g,null,'settlement',transfers(balances(g))[Number(ds.transfer)]);
+ if(ds.entry){const e=g.entries.find(x=>x.id===ds.entry);if(e)editor(g,e,e.kind)}
+});
+render();
+</script>
+</body>
+</html>
