@@ -15,7 +15,7 @@ const assets = [
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(staticCacheName).then(cache => cache.addAll(assets)));
+  event.waitUntil(caches.open(staticCacheName).then(cache => cache.addAll(assets)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -34,7 +34,8 @@ self.addEventListener('fetch', event => {
   async function navigateOrDisplayOfflinePage() {
     try {
       const fetchRes = await fetch(event.request);
-      if (fetchRes && fetchRes.status === 200) {
+      // The browser must receive redirect responses so it can follow them.
+      if (fetchRes && (fetchRes.status === 200 || fetchRes.type === 'opaqueredirect')) {
         return fetchRes;
       }
       const cacheRes = await caches.match(event.request);
