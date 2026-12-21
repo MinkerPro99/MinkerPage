@@ -470,6 +470,22 @@ def create_movies_blueprint(get_db_connection=None):
         except (movies_helper_client.HelperUnavailable, movies_helper_client.HelperRejected) as exc:
             abort(503, description=str(exc))
 
+    @bp.route("/helper/delete", methods=["POST"])
+    def helper_delete():
+        write_owner()
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or payload.get("confirm") is not True:
+            abort(400,description="Explicit deletion confirmation is required")
+        item_id=payload.get("id")
+        if not isinstance(item_id,str) or not re.fullmatch(r"local-[0-9a-f]{32}",item_id):
+            abort(400,description="Choose a video from the shared server library")
+        root=_root();item=find(root,item_id)
+        if not _stored(root,item):abort(404)
+        try:
+            return jsonify(movies_helper_client.request("POST","/delete",{"id":item_id,"confirm":True}))
+        except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected) as exc:
+            abort(503,description=str(exc))
+
     @bp.route("/usenet/search", methods=["POST"])
     def usenet_search():
         write_owner()

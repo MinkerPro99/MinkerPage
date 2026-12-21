@@ -151,3 +151,12 @@ operator supplies their own API Read Access Token in the private media-root
 `tmdb-token.txt` (0600, API user ownership). TMDB artwork is credited and the
 approved TMDB logo and non-endorsement notice appear when TMDB is used. No key
 is sent to the browser or committed to Git.
+
+The **Delete** action is available for a selected video in the shared library
+when the current helper version is installed. It requires the owner login and
+explicit confirmation, revalidates the selected file against the private media
+root, and removes only that regular video file (not its folder, unrelated files,
+PC copies, or a separate H.265 copy). Active compression of that video blocks
+deletion. There is no automatic deletion and no undo. The public API still uses
+its read-only library mount; the non-root helper performs the deletion. After
+updating the helper, restart it only when no compression/import is underway.

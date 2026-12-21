@@ -68,7 +68,20 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/movies/helper/compress',json={'confirm':True,'id':'local-'+'a'*32}).status_code,401)
         self.assertEqual(self.client.post('/api/movies/usenet/artwork',json={'q':'test','type':'all','ids':[]}).status_code,401)
         self.assertEqual(self.client.post('/api/movies/helper/compress',json={'id':'local-'+'a'*32},headers=self.headers).status_code,400)
+        self.assertEqual(self.client.post('/api/movies/helper/delete',json={'id':'local-'+'a'*32,'confirm':True}).status_code,401)
+        self.assertEqual(self.client.post('/api/movies/helper/delete',json={'id':'local-'+'a'*32,'confirm':True},headers={'Authorization':'Bearer other'}).status_code,403)
+        self.assertEqual(self.client.post('/api/movies/helper/delete',json={'id':'local-'+'a'*32},headers=self.headers).status_code,400)
+        self.assertEqual(self.client.post('/api/movies/helper/delete',json={'id':'../secret','confirm':True},headers=self.headers).status_code,400)
 
+
+    def test_confirmed_local_delete_routes_only_selected_id(self):
+        import hashlib
+        library=self.root/'library';library.mkdir();video=library/'Example.mp4';video.write_bytes(b'test content')
+        id='local-'+hashlib.sha256(b'Example.mp4').hexdigest()[:32]
+        with patch.object(private_movies.movies_helper_client,'request',return_value={'deleted':True,'id':id}) as helper:
+            r=self.client.post('/api/movies/helper/delete',json={'id':id,'confirm':True},headers=self.headers)
+            self.assertEqual(r.status_code,200,r.data);helper.assert_called_once_with('POST','/delete',{'id':id,'confirm':True})
+            self.assertTrue(video.exists())  # root API never unlinks the file itself
     def test_unconfigured(self):
         (self.root/'usenet-settings.json').unlink()
         with patch.object(u,'sab') as sab:

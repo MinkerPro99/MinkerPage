@@ -168,6 +168,24 @@ class Helper:
             if 'local-'+hashlib.sha256(str(p.relative_to(self.media)).encode()).hexdigest()[:32]==id:return p
         raise Refused('This file is not in the private shared media library.')
 
+    def delete(self,id):
+        path=self.find(id)
+        with self.lock:
+            if self.job and self.job.get('id')==id and self.job.get('status') in ('checking','encoding'):
+                raise Refused('Wait until compression of this video is finished.')
+            if not self.eligible(self.media,path):raise Refused('This video is no longer available.')
+            original=path.stat()
+            try:
+                fd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+                try:
+                    current=os.stat(path.name,dir_fd=fd,follow_symlinks=False)
+                    if not stat.S_ISREG(current.st_mode) or (current.st_dev,current.st_ino,current.st_size,current.st_mtime_ns)!=(original.st_dev,original.st_ino,original.st_size,original.st_mtime_ns):
+                        raise Refused('The video changed; deletion stopped.')
+                    os.unlink(path.name,dir_fd=fd)
+                finally:os.close(fd)
+            except OSError:raise Refused('The selected video could not be deleted.') from None
+            return {'deleted':True,'id':id,'title':path.name}
+
     def probe(self,path):
         try:
             p=subprocess.run([self.ffprobe,'-v','error','-protocol_whitelist','file,pipe','-format_whitelist','mov,mp4,m4a,3gp,3g2,mj2,matroska,webm','-show_format','-show_streams','-of','json',str(path)],stdin=subprocess.DEVNULL,capture_output=True,timeout=30,check=True)
@@ -248,16 +266,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def answer(self,value,code=200):
         body=json.dumps(value).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def do_GET(self):
-        if self.path=='/status':self.answer({'job':self.server.helper.status(),'autoImport':self.server.helper.staging is not None,'imports':self.server.helper.import_status()})
+        if self.path=='/status':self.answer({'job':self.server.helper.status(),'autoImport':self.server.helper.staging is not None,'canDelete':True,'imports':self.server.helper.import_status()})
         else:self.answer({'error':'Not found'},404)
     def do_POST(self):
-        if self.path not in ('/compress','/track'):self.answer({'error':'Not found'},404);return
+        if self.path not in ('/compress','/track','/delete'):self.answer({'error':'Not found'},404);return
         try:
             length=int(self.headers.get('Content-Length',0))
             if not 0<length<2048:raise Refused('Invalid selection.')
             data=json.loads(self.rfile.read(length))
             if not isinstance(data,dict) or data.get('confirm') is not True:raise Refused('Explicit approval is required.')
             if self.path=='/track':self.answer(self.server.helper.track(data.get('ids'),data.get('kind')));return
+            if self.path=='/delete':self.answer(self.server.helper.delete(data.get('id')));return
             self.answer({'job':self.server.helper.start(data.get('id'))},202)
         except Refused as e:self.answer({'error':str(e)},400)
         except (ValueError,TypeError,OSError):self.answer({'error':'Invalid request'},400)
