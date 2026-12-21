@@ -23,7 +23,7 @@ from itertools import islice
 VIDEO={'.mp4','.m4v','.mkv','.mov','.webm'}
 GIB=1024**3
 ID=re.compile(r'^local-[0-9a-f]{32}$')
-NZO=re.compile(r'^SABnzbd_nzo_[A-Za-z0-9_-]{1,100}$')
+NZO=re.compile(r'^(?:SABnzbd_nzo_[A-Za-z0-9_-]{1,100}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$')
 EPISODE=re.compile(r'(?i)S(\d{1,2})[ ._-]*E(\d{1,3})')
 
 class Refused(Exception): pass

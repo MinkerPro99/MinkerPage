@@ -260,7 +260,7 @@ def enqueue(root, token):
             try:
                 movies_helper_client.request('POST','/track',{'ids':result['nzo_ids'],'kind':kind,'confirm':True})
             except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):auto=False
-    return {'ok': True, 'title': title,'autoImport':auto,'jobIds':[i for i in result['nzo_ids'] if isinstance(i,str) and re.fullmatch(r'SABnzbd_nzo_[A-Za-z0-9_-]{1,100}',i)]}
+    return {'ok': True, 'title': title,'autoImport':auto,'jobIds':[i for i in result['nzo_ids'] if isinstance(i,str) and re.fullmatch(r'(?:SABnzbd_nzo_[A-Za-z0-9_-]{1,100}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})',i)]}
 
 
 def number(value, maximum):
@@ -271,7 +271,7 @@ def number(value, maximum):
 
 
 def public_job_id(value):
-    return value if isinstance(value,str) and re.fullmatch(r'SABnzbd_nzo_[A-Za-z0-9_-]{1,100}',value) else None
+    return value if isinstance(value,str) and re.fullmatch(r'(?:SABnzbd_nzo_[A-Za-z0-9_-]{1,100}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})',value) else None
 
 
 def queue_status(root):

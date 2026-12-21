@@ -3,10 +3,10 @@
 import json,os,re,tempfile
 from pathlib import Path
 
-def main():
+def main(root=Path('/downloads')):
     key=os.environ.get('SAB_NZO_ID','')
-    if not re.fullmatch(r'SABnzbd_nzo_[A-Za-z0-9_-]{1,100}',key):return
-    root=Path('/downloads');folder=Path(os.environ.get('SAB_COMPLETE_DIR',''))
+    if not re.fullmatch(r'(?:SABnzbd_nzo_[A-Za-z0-9_-]{1,100}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})',key):return
+    folder=Path(os.environ.get('SAB_COMPLETE_DIR',''))
     try:
         rel=folder.resolve().relative_to(root.resolve())
         if not rel.parts or any(p.startswith('.') for p in rel.parts):return

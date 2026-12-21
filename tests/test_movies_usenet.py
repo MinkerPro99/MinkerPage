@@ -31,7 +31,7 @@ class Tests(unittest.TestCase):
                 {'title':'password','url':self.link,'size_str':'1 MB','password':True}]}}
         if mode=='queue': return {'queue':{'slots':[]}}
         if mode=='history': return {'history':{'slots':[]}}
-        if mode=='addfile': return {'status':True,'nzo_ids':['fake-id']}
+        if mode=='addfile': return {'status':True,'nzo_ids':['12345678-1234-4abc-8def-123456789abc']}
         raise AssertionError(mode)
     def test_workflow(self):
         with patch.object(u,'sab',side_effect=self.fake),patch.object(u,'fetch_nzb',return_value=(b'fake-nzb',1000000)),patch.object(u.shutil,'disk_usage',return_value=namedtuple('Usage','total used free')(100*u.GIB,0,99*u.GIB)):
@@ -63,7 +63,7 @@ class Tests(unittest.TestCase):
             id=r.json['items'][0]['id'];self.assertEqual(bridge_calls,[])
             r=self.client.post('/api/movies/usenet/download',json={'id':id,'confirm':True},headers=self.headers)
             self.assertEqual(r.status_code,200,r.data);self.assertTrue(r.json['autoImport']);self.assertEqual(self.calls[-1][1]['script'],'screenroom-complete.py');self.assertEqual(bridge_calls[-1][1],'/track')
-            self.assertEqual(bridge_calls[-1][2]['kind'],'movie')
+            self.assertEqual(bridge_calls[-1][2]['kind'],'movie');self.assertEqual(bridge_calls[-1][2]['ids'],['12345678-1234-4abc-8def-123456789abc']);self.assertEqual(r.json['jobIds'],['12345678-1234-4abc-8def-123456789abc'])
     def test_helper_and_artwork_protected(self):
         self.assertEqual(self.client.get('/api/movies/helper/status').status_code,401)
         self.assertEqual(self.client.post('/api/movies/helper/compress',json={'confirm':True,'id':'local-'+'a'*32}).status_code,401)
@@ -85,12 +85,12 @@ class Tests(unittest.TestCase):
             self.assertTrue(video.exists())  # root API never unlinks the file itself
     def test_queue_progress_sanitized(self):
         def active(key,mode,fields=None,nzb=None):
-            if mode=='queue':return {'queue':{'kbpersec':'1024','slots':[{'nzo_id':'SABnzbd_nzo_example','filename':'Sample title','status':'Downloading','percentage':'34.2','mb':'100','mbleft':'65.8','timeleft':'0:01:02','url':'not-public','apikey':'not-public'}]}}
+            if mode=='queue':return {'queue':{'kbpersec':'1024','slots':[{'nzo_id':'12345678-1234-4abc-8def-123456789abc','filename':'Sample title','status':'Downloading','percentage':'34.2','mb':'100','mbleft':'65.8','timeleft':'0:01:02','url':'not-public','apikey':'not-public'}]}}
             raise AssertionError(mode)
         self.client.post('/api/movies/session',headers=self.headers)
         with patch.object(u,'sab',side_effect=active):
             r=self.client.get('/api/movies/usenet/queue')
-            self.assertEqual(r.status_code,200);row=r.json['items'][0];self.assertEqual(row['progress'],34.2);self.assertEqual(row['eta'],'0:01:02');self.assertEqual(r.json['speedBytes'],1048576);self.assertNotIn('not-public',r.get_data(as_text=True))
+            self.assertEqual(r.status_code,200);row=r.json['items'][0];self.assertEqual(row['id'],'12345678-1234-4abc-8def-123456789abc');self.assertEqual(row['progress'],34.2);self.assertEqual(row['eta'],'0:01:02');self.assertEqual(r.json['speedBytes'],1048576);self.assertNotIn('not-public',r.get_data(as_text=True))
 
     def test_unconfigured(self):
         (self.root/'usenet-settings.json').unlink()

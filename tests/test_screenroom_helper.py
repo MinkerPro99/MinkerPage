@@ -24,6 +24,19 @@ class HelperTest(unittest.TestCase):
   key='SABnzbd_nzo_test';self.helper.track([key],'movie');marker=self.staging/'.screenroom-completed'/(key+'.json');marker.write_text(json.dumps({'ok':True,'folder':folder.name,'files':['Synthetic.mp4','evil.exe','sample.mp4']}));os.utime(marker,(time.time()-10,time.time()-10))
   with patch.object(h.shutil,'which',return_value=None):self.helper.check_imports()
   out=self.media/'movies'/'Synthetic release'/'Synthetic.mp4';self.assertTrue(out.exists());self.assertFalse(video.exists());self.assertTrue((folder/'evil.exe').exists());self.assertTrue((folder/'sample.mp4').exists());self.assertEqual(self.helper.import_status()[0]['status'],'imported')
+ def test_uuid_completion_script_and_import(self):
+  import runpy
+  module=runpy.run_path('screenroom-complete.py')
+  folder=self.staging/'UUID release';folder.mkdir();video=folder/'Synthetic.mp4';video.write_bytes(self.source.read_bytes())
+  key='12345678-1234-4abc-8def-123456789abc'
+  with patch.dict(os.environ,{'SAB_NZO_ID':key,'SAB_COMPLETE_DIR':str(folder),'SAB_PP_STATUS':'0','SAB_STATUS':'completed','SAB_FILES':'["Synthetic.mp4"]'},clear=True):
+   module['main'](self.staging)
+  marker=self.staging/'.screenroom-completed'/(key+'.json')
+  self.assertTrue(marker.exists());self.assertTrue(json.loads(marker.read_text())['ok'])
+  with self.assertRaises(h.Refused):self.helper.track(['../bad'],'movie')
+  self.helper.track([key],'movie');os.utime(marker,(time.time()-10,time.time()-10))
+  with patch.object(h.shutil,'which',return_value=None):self.helper.check_imports()
+  self.assertTrue((self.media/'movies'/'UUID release'/'Synthetic.mp4').exists());self.assertEqual(self.helper.import_status()[0]['status'],'imported')
  def test_only_tracked(self):
   folder=self.staging/'Untracked';folder.mkdir();v=folder/'video.mp4';v.write_bytes(self.source.read_bytes());m=self.staging/'.screenroom-completed'/'SABnzbd_nzo_untracked.json';m.write_text(json.dumps({'ok':True,'folder':folder.name}));os.utime(m,(time.time()-10,time.time()-10));self.helper.check_imports();self.assertTrue(v.exists())
  def test_delete_only_selected_video(self):
