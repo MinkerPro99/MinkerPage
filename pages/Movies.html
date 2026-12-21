@@ -17,9 +17,9 @@
 <section id="signin" class="signin" hidden><div class="eyebrow">Private library</div><h1>Sign in</h1><p class="sub">Use your MinkerCalendar account to open this library.</p>
 <form id="auth"><label>Username<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button id="login" class="primary" type="submit">Sign in</button></form><p class="status" id="auth-status" role="status"></p></section>
 <p id="loading" class="status" role="status">Checking your session…</p>
-<section id="app" hidden><div class="hero"><div class="eyebrow">Private library</div><h1>Movies &amp; series</h1><p class="sub">Download to your computer, or save to the server to watch here.</p></div>
+<section id="app" hidden><div class="hero"><div class="eyebrow">Private library</div><h1>Movies &amp; series</h1><p class="sub">Find viewing options for newer releases, or browse the free archive and your server library.</p></div>
 <div class="store"><strong>Server storage</strong><span id="storage">Unavailable</span></div>
-<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="archive" aria-pressed="true">Browse</button><button type="button" data-view="starter" aria-pressed="false">Starter library</button><button type="button" data-view="stored" aria-pressed="false">On server</button></nav>
+<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="discover" aria-pressed="true">Discover</button><button type="button" data-view="archive" aria-pressed="false">Free archive</button><button type="button" data-view="starter" aria-pressed="false">Starter library</button><button type="button" data-view="stored" aria-pressed="false">On server</button></nav>
 <div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
 <p id="gallery-meta" class="gallery-meta" role="status"></p>
 <p id="status" class="status" role="status"></p>
@@ -32,7 +32,7 @@
 const $=sel=>document.querySelector(sel);
 const base='/api/movies';
 let items=[],jobs=[],token='',timer=0,generation=0,refreshSeq=0,playingId='',pending=new Set(),signedIn=false;
-let view='archive',archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
+let view='discover',archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
 const detailsCache=new Map(),detailNodes=new Map(),detailQueue=new Set(),detailFlight=new Map();
 let detailObserver;
 let initialToken='';
@@ -66,11 +66,15 @@ function play(item){
 }
 function button(text,click,primary=false){const b=el('button',text,primary?'primary':'');b.type='button';b.onclick=click;return b;}
 function httpsUrl(value){try{if(typeof value!=='string'||!value)return '';const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
-function artFor(item){
+function thumbnailUrl(value){
+ if(typeof value==='string'&&/^\/api\/movies\/thumbnail\/[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(value))return value;
+ return httpsUrl(value);
+}
+function artFor(item,commercial=false){
  const art=el('div','','art');art.dataset.type=item.type;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.15');
  const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',item.type==='series'?'M3 6h18v12H3z M9 21h6 M8 3l4 3 4-3 M9 10l5 2-5 2z':'M4 4h16v16H4z M8 4v16 M16 4v16 M4 9h4 M4 15h4 M16 9h4 M16 15h4 M10 9l4 3-4 3z');svg.append(p);
- const url=httpsUrl(item.thumbnail);
+ const url=thumbnailUrl(item.thumbnail);
  if(url){
   const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
   img.addEventListener('error',()=>{art.classList.remove('is-image');img.remove()},{once:true});
@@ -130,35 +134,39 @@ function watchDetails(id,card){
  });
  card.dataset.detailId=id;detailObserver.observe(card);
 }
+function catalogView(){return view==='archive'||view==='discover';}
 function list(){
  const q=$('#search').value.trim().toLowerCase(),type=$('#type').value;
  const local=new Map(items.map(i=>[String(i.id),i]));
- const fallback=view==='archive'&&!!archiveError;
- const usingArchive=view==='archive'&&!fallback;
+ const commercial=view==='discover'&&!archiveError;
+ const fallback=catalogView()&&!!archiveError;
+ const usingArchive=catalogView()&&!fallback;
  const localMatches=items.filter(i=>(view!=='stored'||i.stored)&&(!type||i.type===type)&&(!q||[i.title,i.series].some(v=>String(v||'').toLowerCase().includes(q))));
  const filtered=usingArchive?archive.map(i=>{
+  if(commercial)return i;
   const match=local.get(String(i.id));return match?{...i,stored:Boolean(match.stored),managed:Boolean(match.managed),size:match.size??i.size,resolution:match.resolution??i.resolution,duration:match.duration??i.duration}:i;
  }):localMatches;
  const wrap=$('#library'),empty=$('#empty');detailObserver?.disconnect();detailNodes.clear();detailQueue.clear();wrap.replaceChildren();
  const meta=$('#gallery-meta'),pages=$('#paging');
- if(usingArchive&&archiveLoading)meta.textContent='Loading the Archive catalog…';
- else if(usingArchive)meta.textContent=archiveTotal.toLocaleString()+' public-domain-labelled Archive records';
- else if(fallback)meta.textContent='Archive catalog unavailable. Showing the starter library and server files.';
+ if(usingArchive&&archiveLoading)meta.textContent=commercial?'Loading Discover…':'Loading the Archive catalog…';
+ else if(usingArchive)meta.textContent=archiveTotal.toLocaleString()+(commercial?' titles · Legal viewing options, not free downloads':' public-domain-labelled Archive records');
+ else if(fallback)meta.textContent=(view==='discover'?'Discover':'Archive catalog')+' unavailable. Showing the starter library and server files.';
  else meta.textContent=filtered.length.toLocaleString()+(view==='stored'?' on server':' in the starter library');
  empty.hidden=Boolean(filtered.length)||(usingArchive&&archiveLoading);
- empty.textContent=view==='stored'&&!items.some(i=>i.stored)?'Nothing saved on the server yet.':q||type?'No titles match these filters.':usingArchive?'No Archive titles found.':'No titles have been added to the library yet.';
+ empty.textContent=view==='stored'&&!items.some(i=>i.stored)?'Nothing saved on the server yet.':q||type?'No titles match these filters.':usingArchive?(commercial?'No Discover titles found.':'No Archive titles found.'):'No titles have been added to the library yet.';
  pages.hidden=!usingArchive||archiveLoading||(archivePage===1&&!hasMore);
  $('#previous').disabled=archivePage<=1;
  $('#next-page').disabled=!hasMore;
  $('#page-number').textContent='Page '+archivePage+(pageSize&&archiveTotal?' of '+Math.ceil(archiveTotal/pageSize):'');
  for(const item of filtered){
   const card=el('article','','card'),body=el('div','','content'),actions=el('div','','actions');
-  card.append(artFor(item),body);
+  card.append(artFor(item,commercial),body);
   body.append(el('h3',item.title));
   if(item.type==='series'){
    const part=[item.series,Number.isInteger(item.season)?'Season '+item.season:null,Number.isInteger(item.episode)?'Episode '+item.episode:null].filter(Boolean).join(' · ');
    if(part)body.append(el('p',part));
   }
+  if(commercial&&typeof item.availability==='string'&&item.availability.trim())body.append(el('p',item.availability));
   if(item.description)body.append(el('p',item.description));
   if(item.year)body.append(el('p',String(item.year)));
   const sourceUrl=httpsUrl(item.source_link);
@@ -173,6 +181,13 @@ function list(){
   body.append(format,size,actions);
   const renderActions=i=>{
    actions.replaceChildren();
+   if(commercial){
+    const viewUrl=httpsUrl(i.viewing_url);
+    if(viewUrl){const a=el('a','Check viewing options','button primary');a.href=viewUrl;a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}
+    else actions.append(el('p','Viewing options unavailable.'));
+    if(viewUrl&&i.viewing_label&&i.viewing_label!=='Check viewing options')actions.append(el('p',String(i.viewing_label),'credit'));
+    return;
+   }
    const busy=pending.has(String(i.id))||jobs.some(j=>String(j.id)===String(i.id)&&j.status==='downloading');
    if(i.stored)actions.append(button('Watch',()=>play(i),true));
    if(i.downloadable||i.stored){const a=el('a','Download to PC','button');a.href=endpoint(i,'download');a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}
@@ -183,7 +198,7 @@ function list(){
   const id=String(item.id), cached=detailsCache.get(id)||{},record={item,card,line:format,size,renderActions,availability:item.downloadable};
   paintDetails(record,cached);
   if(record.availability===item.downloadable)renderActions(item);
-  if(usingArchive&&!hasMeta(item)){detailNodes.set(id,record);watchDetails(id,card);}
+  if(usingArchive&&!commercial&&!hasMeta(item)){detailNodes.set(id,record);watchDetails(id,card);}
   wrap.append(card);
  }
 }
@@ -211,7 +226,7 @@ async function refresh(){
   items=Array.isArray(d.items)?d.items:[];jobs=Array.isArray(d.jobs)?d.jobs:[];
   if(playingId&&!items.some(i=>String(i.id)===playingId&&i.stored))closePlayer();
   $('#storage').textContent=d.storage?bytes(d.storage.used)+' / '+bytes(d.storage.limit):'Unavailable';
-  showLibrary();list();showJobs();schedule();if(view==='archive'&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
+  showLibrary();list();showJobs();schedule();if(catalogView()&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
  }catch(e){
   if(id!==generation||seq!==refreshSeq)return false;
   if(e.status===401||e.status===403){showSignIn('Sign in to access the private library.');return false;}
@@ -268,13 +283,13 @@ $('#logout').onclick=async ()=>{
 $('#close-player').onclick=closePlayer;
 $('#video').onerror=()=>{if(playingId)note($('#status'),'This video could not be loaded or played in your browser.',true);};
 async function loadArchive(page=1){
- if(!signedIn||view!=='archive')return;
- stopDetails();archiveRequest?.abort();
+ if(!signedIn||!catalogView())return;
+ const requestedView=view;stopDetails();archiveRequest?.abort();
  const request=new AbortController();archiveRequest=request;
  archiveLoading=true;archiveLoaded=true;archiveError='';archive=[];list();
  const params=new URLSearchParams({page:String(page),q:$('#search').value.trim(),type:$('#type').value||'all'});
  try{
-  const data=await json(base+'/archive?'+params,{signal:request.signal});
+  const data=await json(base+'/'+requestedView+'?'+params,{signal:request.signal});
   if(archiveRequest!==request)return;
   if(!Array.isArray(data.items))throw new Error('Invalid gallery response');
   archive=data.items;archiveTotal=Number(data.total)||0;pageSize=Number(data.pageSize)||0;
@@ -290,18 +305,18 @@ async function loadArchive(page=1){
 function changeView(v){
  view=v;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===v));
- if(v==='archive')loadArchive();else list();
+ if(catalogView())loadArchive();else list();
 }
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>changeView(b.dataset.view);
 $('#previous').onclick=()=>loadArchive(archivePage-1);
 $('#next-page').onclick=()=>loadArchive(archivePage+1);
-$('#refresh').onclick=()=>{note($('#status'),'');refresh();if(view==='archive'){clearTimeout(searchTimer);loadArchive();}};
+$('#refresh').onclick=()=>{note($('#status'),'');refresh();if(catalogView()){clearTimeout(searchTimer);loadArchive();}};
 $('#search').oninput=()=>{
  clearTimeout(searchTimer);
- if(view==='archive'){stopDetails();archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoading=true;archiveError='';list();searchTimer=setTimeout(()=>loadArchive(),280);}
+ if(catalogView()){stopDetails();archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoading=true;archiveError='';list();searchTimer=setTimeout(()=>loadArchive(),280);}
  else list();
 };
-$('#type').onchange=()=>{clearTimeout(searchTimer);if(view==='archive')loadArchive();else list();};
+$('#type').onchange=()=>{clearTimeout(searchTimer);if(catalogView())loadArchive();else list();};
 if(initialToken)start(initialToken);else{json(base+'/session',{method:'DELETE'}).catch(()=>{});showSignIn();}
 </script>
 </body>

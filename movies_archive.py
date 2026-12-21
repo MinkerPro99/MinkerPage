@@ -130,7 +130,7 @@ def _card(row):
         "source":"Internet Archive",
         "rights":rights,
         "source_link":ARCHIVE+"/details/"+quote(identifier,safe=""),
-        "thumbnail":ARCHIVE+"/services/img/"+quote(identifier,safe=""),
+        "thumbnail":"/api/movies/thumbnail/ia-"+quote(identifier,safe=""),
         "year":_text(row.get("year") or row.get("date"), 4),
         "duration":duration_seconds(row.get("runtime")),
         "resolution":resolution(row.get("width"),row.get("height")),
@@ -236,3 +236,60 @@ def media_response(item):
             raise RuntimeError("Archive redirected outside its approved media hosts")
         url=target
     raise RuntimeError("Too many Archive redirects")
+
+_IMAGE_CACHE=OrderedDict()
+_IMAGE_LOCK=threading.Lock()
+
+
+def thumbnail(identifier):
+    if not ID.fullmatch(identifier):
+        raise ValueError("Invalid Archive identifier")
+    now=time.monotonic()
+    with _IMAGE_LOCK:
+        cached=_IMAGE_CACHE.get(identifier)
+        if cached and now-cached[0]<3600:
+            _IMAGE_CACHE.move_to_end(identifier)
+            return cached[1],cached[2]
+    # The public thumbnail service occasionally has transient failures.
+    # The standard archived thumbnail file provides a second official origin path.
+    encoded=quote(identifier,safe="")
+    last_error=None
+    for url in (ARCHIVE+"/services/img/"+encoded,ARCHIVE+"/download/"+encoded+"/__ia_thumb.jpg"):
+        try:
+            payload,typ=_fetch_thumbnail(url)
+            with _IMAGE_LOCK:
+                _IMAGE_CACHE[identifier]=(now,payload,typ);_IMAGE_CACHE.move_to_end(identifier)
+                while len(_IMAGE_CACHE)>30:_IMAGE_CACHE.popitem(last=False)
+            return payload,typ
+        except (requests.RequestException,RuntimeError,ValueError) as exc:
+            last_error=exc
+    raise RuntimeError("Archive artwork unavailable") from last_error
+
+
+def _fetch_thumbnail(url):
+    for _ in range(3):
+        with requests.get(url,stream=True,allow_redirects=False,timeout=(8,12),
+                          headers={"User-Agent":USER_AGENT,"Accept":"image/jpeg,image/png,image/webp,image/gif"}) as r:
+            if r.status_code in (301,302,303,307,308):
+                target=urljoin(url,r.headers.get("Location",""));p=urlsplit(target);host=p.hostname or ""
+                if (p.scheme!="https" or p.username or p.password or p.port not in (None,443)
+                    or not re.fullmatch(r"(?:archive\.org|ia\d+(?:\.(?:us|ca|eu))?\.archive\.org|dn\d+(?:\.(?:us|ca|eu))?\.archive\.org)",host)
+                    or not re.match(r"^/(?:\d+/)?(?:items/|download/|services/img/)",p.path)):
+                    raise RuntimeError("Unapproved artwork redirect")
+                url=target;continue
+            typ=r.headers.get("Content-Type","").split(";")[0].lower()
+            if r.status_code!=200 or typ not in ("image/jpeg","image/png","image/webp","image/gif"):
+                raise RuntimeError("Archive artwork unavailable")
+            data=bytearray();deadline=time.monotonic()+15
+            for block in r.iter_content(32768):
+                data.extend(block)
+                if len(data)>1024*1024 or time.monotonic()>deadline:
+                    raise RuntimeError("Archive artwork exceeded limits")
+            payload=bytes(data)
+            valid=(typ=="image/jpeg" and payload.startswith(b"\xff\xd8\xff")
+                or typ=="image/png" and payload.startswith(b"\x89PNG\r\n\x1a\n")
+                or typ=="image/gif" and payload.startswith((b"GIF87a",b"GIF89a"))
+                or typ=="image/webp" and payload.startswith(b"RIFF") and payload[8:12]==b"WEBP")
+            if not valid:raise RuntimeError("Archive artwork is not a supported image")
+            return payload,typ
+    raise RuntimeError("Too many Archive artwork redirects")

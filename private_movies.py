@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 import requests
 import movies_archive
+import movies_discovery
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import HTTPException
@@ -204,6 +205,8 @@ def _used(root):
 def _public(root, item):
     stored = _stored(root, item)
     result = {k: v for k, v in item.items() if k not in {"path", "url", "archive_identifier"}}
+    if item.get("archive_identifier"):
+        result["thumbnail"]="/api/movies/thumbnail/"+item["id"]
     result.update(stored=stored, downloadable=stored or bool(item.get("url")),
                   size=item["path"].stat().st_size if stored else item.get("source_size"),
                   managed=bool(item.get("url")))
@@ -417,6 +420,29 @@ def create_movies_blueprint(get_db_connection=None):
             return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root))
         except (OSError, RuntimeError):
             abort(503, description="Private media storage is unavailable")
+
+    @bp.route("/thumbnail/<item_id>")
+    def thumbnail(item_id):
+        cookie_owner()
+        if not item_id.startswith("ia-") or not movies_archive.ID.fullmatch(item_id[3:]):
+            abort(404)
+        try:
+            data,typ=movies_archive.thumbnail(item_id[3:])
+            return Response(data,mimetype=typ)
+        except (requests.RequestException,RuntimeError,ValueError):
+            abort(404,description="Artwork unavailable")
+
+    @bp.route("/discover")
+    def discover():
+        cookie_owner()
+        page=max(1,min(500,request.args.get("page",1,type=int)))
+        kind=request.args.get("type","all")
+        if kind not in ("all","movie","series"):
+            abort(400)
+        try:
+            return jsonify(movies_discovery.search(request.args.get("q",""),kind,page))
+        except (requests.RequestException,RuntimeError,ValueError,TypeError):
+            abort(503,description="Discovery catalog temporarily unavailable")
 
     @bp.route("/archive")
     def archive():

@@ -40,3 +40,21 @@ available. The starter catalog uses verified source dimensions/durations; the
 browser asks for missing Archive format metadata only for visible cards, two
 requests at a time. Unknown values stay unknown rather than probing or
 downloading a movie automatically.
+
+## Discover (commercial movie and TV metadata)
+
+Discover is the default tab. It combines a few verified official title links,
+the current Apple TV Swiss movie chart, TVmaze show metadata, and Wikidata
+film searches. All these cards are **metadata / legal viewing links only**:
+there is no Download, Save, or Watch action on commercial discovery records,
+and no backend path that resolves them to media files. The provider or a
+Swiss availability search determines whether streaming, rental, purchase,
+or cinema is available. Links are not evidence of a free video file.
+Promotional artwork is shown alongside the relevant provider link; source
+attribution accompanies each card. Missing technical metadata is not guessed.
+
+Free Archive's thumbnails now use an authenticated same-origin proxy so the
+browser need not contact Archive directly. The proxy retrieves only validated
+JPEG/PNG/WebP/GIF artwork from fixed official Archive paths, with size and
+timeout bounds, a small memory cache, and no video fetch. All movie downloads
+and saved-file streaming continue to use the original owner-only manual routes.
