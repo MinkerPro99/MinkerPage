@@ -17,9 +17,9 @@
 <section id="signin" class="signin" hidden><div class="eyebrow">Private library</div><h1>Sign in</h1><p class="sub">Use your MinkerCalendar account to open this library.</p>
 <form id="auth"><label>Username<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button id="login" class="primary" type="submit">Sign in</button></form><p class="status" id="auth-status" role="status"></p></section>
 <p id="loading" class="status" role="status">Checking your session…</p>
-<section id="app" hidden><div class="hero"><div class="eyebrow">Private library</div><h1>Movies &amp; series</h1><p class="sub">Find viewing options for newer releases, or browse the free archive and your server library.</p></div>
+<section id="app" hidden><div class="hero"><div class="eyebrow">Private library</div><h1>Movies &amp; series</h1><p class="sub">Your private media library. Search titles and download only when you choose.</p></div>
 <div class="store"><strong>Server storage</strong><span id="storage">Unavailable</span></div>
-<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="discover" aria-pressed="true">Discover</button><button type="button" data-view="archive" aria-pressed="false">Free archive</button><button type="button" data-view="starter" aria-pressed="false">Starter library</button><button type="button" data-view="stored" aria-pressed="false">On server</button><button type="button" data-view="usenet" aria-pressed="false">Usenet</button></nav>
+<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="usenet" aria-pressed="true">Usenet</button><button type="button" data-view="stored" aria-pressed="false">On server</button></nav>
 <div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
 <section id="usenet-panel" class="jobs" hidden><h2>Manual downloads</h2><p class="sub">Search an approved source, then confirm a specific result. Completed, validated videos appear in your shared library when auto-import is enabled. Nothing is downloaded without your click.</p><div class="actions"><button id="usenet-check" type="button">Check download queue</button></div><p id="usenet-state" role="status" class="status"></p><div id="tmdb-credit" class="credit" hidden><p>Artwork credits</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer"><img width="70" id="tmdb-logo" loading="lazy" referrerpolicy="no-referrer" data-src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg" alt="TMDB"></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><a href="https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg" target="_blank" rel="noopener noreferrer">Logo: Travis Bell, CC BY-SA 4.0</a></div></section><section id="helper-panel" class="jobs" hidden><h2>Library processing</h2><p id="helper-status" role="status" class="status">Checking the media helper…</p><div id="helper-results"></div></section>
 <p id="gallery-meta" class="gallery-meta" role="status"></p>
@@ -33,7 +33,7 @@
 const $=sel=>document.querySelector(sel);
 const base='/api/movies';
 let items=[],jobs=[],token='',timer=0,generation=0,refreshSeq=0,playingId='',pending=new Set(),signedIn=false;
-let view='discover',archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
+let view='usenet',archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
 let helperTimer=0,helperAvail=false,helperData=null,helperSignature='',helperGeneration=0;
 let usenetItems=[],usenetNote='Enter a title and click Search.',usenetBusy=false,usenetSeq=0;
 const detailsCache=new Map(),detailNodes=new Map(),detailQueue=new Set(),detailFlight=new Map();
@@ -169,7 +169,7 @@ async function loadPosters(q,type,seq){
   const data=await json(base+'/usenet/artwork',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({q,type,ids:usenetItems.map(i=>i.id)})});
   if(seq!==usenetSeq||view!=='usenet'||!signedIn)return;
   for(const item of usenetItems){const poster=data.artwork?.[item.id];if(poster&&typeof poster==='object')item.poster=poster;}
-  $('#tmdb-credit').hidden=!data.tmdb;if(data.tmdb)$('#tmdb-logo').src=$('#tmdb-logo').dataset.src;listUsenet();
+  $('#tmdb-credit').hidden=!data.tmdb;if(data.tmdb)$('#tmdb-logo').src=$('#tmdb-logo').dataset.src;if(!usenetItems.some(i=>i.poster))usenetNote+=' Artwork unavailable for these titles; TMDB can provide more covers when configured.';listUsenet();
  }catch{}
 }
 function renderHelper(){
@@ -328,7 +328,7 @@ async function start(t){
   try{await json(base+'/session',{method:'POST',headers:authHeaders()});}
   catch(e){showSignIn(e.status===401?'Sign in to continue.':e.message);return false;}
  }
- return refresh();
+ const ready=await refresh();if(ready)changeView('usenet');return ready;
 }
 async function removeSaved(item){
  if(!item.managed||!item.stored||!token||!confirm('Remove the server copy of '+item.title+'? Your PC downloads will not be affected.'))return;
