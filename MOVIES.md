@@ -14,3 +14,29 @@ Additional source hosts are opt-in via comma-separated `MINKER_MOVIES_SOURCE_HOS
 Limits: 20 GiB combined media quota by default (`MINKER_MOVIES_QUOTA_GIB`), 8 GiB per remote download, at least 5 GiB free disk reserve, one server save at a time. No API keys or extra dependencies beyond the current Flask/requests stack. A Plesk/Passenger process restart may interrupt a save; the status reports interruption and the owner can choose to retry.
 
 Open film sources and attribution: [Big Buck Bunny](https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_alt.webm), [Sintel](https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm), [Gran Dillama](https://commons.wikimedia.org/wiki/File:Caminandes,_Gran_Dillama_-_Blender_Foundation.webm), [Llamigos](https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm). All © Blender Foundation, released under the license shown in each item and source page.
+
+## Browse gallery
+
+The Browse tab queries the Internet Archive's public-domain-labelled classic film,
+animation, silent film and classic television collections. Search results are
+paginated (24 at a time); only thumbnail images and JSON metadata load on
+browse. The item page links to the archive's own rights declaration. Results
+are archival titles/records, not a catalogue of current paid streaming services;
+multiple records/collections may cover the same film. A title can have multiple
+videos; an explicit download selects a compatible video file, not an entire
+series. A listed title may not offer a suitable public video file.
+
+An item must explicitly declare a recognized public-domain mark/dedication and
+be in an approved collection, unrestricted, with a browser-compatible public
+MP4/WebM file under the current size limit. This is rechecked against item
+metadata when first downloading or saving. No DRM or restricted files are
+accessed; archive declarations are not an independent worldwide rights
+determination. Actual downloads follow only validated official Archive CDN
+redirects. Server-saved archive entries are indexed locally by private metadata;
+they remain available on the On server tab without contacting the Archive.
+
+Resolution and runtime are displayed from the Archive's file metadata where
+available. The starter catalog uses verified source dimensions/durations; the
+browser asks for missing Archive format metadata only for visible cards, two
+requests at a time. Unknown values stay unknown rather than probing or
+downloading a movie automatically.

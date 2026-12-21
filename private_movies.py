@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import requests
+import movies_archive
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import HTTPException
@@ -25,19 +26,19 @@ VIDEO_TYPES = {".mp4": "video/mp4", ".webm": "video/webm", ".m4v": "video/mp4",
 GIB = 1024**3
 MAX_FILE = 8 * GIB
 DEFAULT_CATALOG = [
-    {"id": "big-buck-bunny", "title": "Big Buck Bunny", "type": "movie",
+    {"id": "big-buck-bunny", "resolution": "1280×720", "duration": 597, "thumbnail": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Big_buck_bunny_poster_big.jpg", "source_link": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_alt.webm", "title": "Big Buck Bunny", "type": "movie",
      "description": "An animated short from Blender Foundation (2008). CC BY 3.0.",
      "source": "Blender Foundation · CC BY 3.0", "source_size": 93192761,
      "url": "https://upload.wikimedia.org/wikipedia/commons/8/88/Big_Buck_Bunny_alt.webm"},
-    {"id": "sintel", "title": "Sintel", "type": "movie",
+    {"id": "sintel", "resolution": "4096×1744", "duration": 888, "thumbnail": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Sintel_Poster_Paintover_clean.jpg", "source_link": "https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm", "title": "Sintel", "type": "movie",
      "description": "A fantasy adventure from Blender Foundation (2010), 4K. CC BY 3.0.",
      "source": "Blender Foundation · CC BY 3.0", "source_size": 3498222237,
      "url": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Sintel_movie_4K.webm"},
-    {"id": "caminandes-2", "title": "Gran Dillama", "type": "series", "series": "Caminandes", "season": 1, "episode": 2,
+    {"id": "caminandes-2", "resolution": "1920×1080", "duration": 146, "thumbnail": "https://upload.wikimedia.org/wikipedia/commons/1/14/Caminandes_gran_dillama.png", "source_link": "https://commons.wikimedia.org/wiki/File:Caminandes%2C_Gran_Dillama_-_Blender_Foundation.webm", "title": "Gran Dillama", "type": "series", "series": "Caminandes", "season": 1, "episode": 2,
      "description": "An animated adventure with Koro the llama (2013). CC BY-SA 3.0.",
      "source": "Blender Foundation · CC BY-SA 3.0", "source_size": 68626328,
      "url": "https://upload.wikimedia.org/wikipedia/commons/8/8b/Caminandes%2C_Gran_Dillama_-_Blender_Foundation.webm"},
-    {"id": "caminandes-3", "title": "Llamigos", "type": "series", "series": "Caminandes", "season": 1, "episode": 3,
+    {"id": "caminandes-3", "resolution": "1920×1080", "duration": 150, "thumbnail": "https://upload.wikimedia.org/wikipedia/commons/a/aa/Blender_Foundation_-_Caminandes_-_Episode_3_-_Llamigos_-_Cover_thumbnail.png", "source_link": "https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm", "title": "Llamigos", "type": "series", "series": "Caminandes", "season": 1, "episode": 3,
      "description": "Koro encounters Oti the penguin (2016). CC BY 3.0.",
      "source": "Blender Foundation · CC BY 3.0", "source_size": 59968030,
      "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm"},
@@ -97,7 +98,7 @@ def _catalog(root):
             if not _allowed_url(row.get("url", "")) or not isinstance(row.get("title"), str):
                 continue
             item = {k: row[k] for k in ("id", "title", "type", "series", "season", "episode",
-                    "description", "source", "source_size", "url") if k in row}
+                    "description", "source", "source_size", "url", "thumbnail", "source_link", "rights", "year", "resolution", "duration") if k in row}
             item["type"] = "series" if item.get("type") == "series" else "movie"
             item["path"] = _target(root, item["id"], item["url"])
             items[item["id"]] = item
@@ -118,8 +119,51 @@ def _safe_file(root, path):
         return False
 
 
+def _archive_target(root, item):
+    digest = hashlib.sha256(item["id"].encode()).hexdigest()
+    return root / "saved" / ("archive-" + digest + Path(urlsplit(item["url"]).path).suffix.lower())
+
+
+def _archive_meta(root, item):
+    return root / "archive-meta" / (hashlib.sha256(item["id"].encode()).hexdigest()+".json")
+
+
+def _record_archive(root, item):
+    path = _archive_meta(root,item)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    if path.parent.is_symlink() or path.is_symlink():
+        raise RuntimeError("Unsafe media metadata directory")
+    tmp=path.with_suffix(".tmp")
+    if tmp.is_symlink():
+        raise RuntimeError("Unsafe media metadata path")
+    tmp.write_text(json.dumps({k:v for k,v in item.items() if k!="path"}),encoding="utf-8")
+    os.replace(tmp,path)
+
+
+def _saved_archive(root):
+    folder=root/"archive-meta"
+    if not folder.is_dir() or folder.is_symlink():
+        return {}
+    items={}
+    for f in folder.glob("*.json"):
+        if not _safe_file(root,f) or f.stat().st_size>64*1024:
+            continue
+        try:
+            item=json.loads(f.read_text(encoding="utf-8"))
+            identifier=item["archive_identifier"]
+            if not movies_archive.ID.fullmatch(identifier) or item["id"]!="ia-"+identifier or not movies_archive.valid_media_url(item["url"]):
+                continue
+            item["path"]=_archive_target(root,item)
+            if _stored(root,item):
+                items[item["id"]]=item
+        except (ValueError,KeyError,TypeError,OSError):
+            continue
+    return items
+
+
 def _library(root):
     items = _catalog(root)
+    items.update(_saved_archive(root))
     media_root = root / "library"
     media_root.mkdir(mode=0o700, exist_ok=True)
     if media_root.is_symlink():
@@ -159,7 +203,7 @@ def _used(root):
 
 def _public(root, item):
     stored = _stored(root, item)
-    result = {k: v for k, v in item.items() if k not in {"path", "url"}}
+    result = {k: v for k, v in item.items() if k not in {"path", "url", "archive_identifier"}}
     result.update(stored=stored, downloadable=stored or bool(item.get("url")),
                   size=item["path"].stat().st_size if stored else item.get("source_size"),
                   managed=bool(item.get("url")))
@@ -167,11 +211,14 @@ def _public(root, item):
 
 
 def _remote(item):
-    # Fixed server-curated sources only. Never follow redirects.
-    if not _allowed_url(item["url"]):
-        raise RuntimeError("Source is not permitted")
-    r = requests.get(item["url"], stream=True, allow_redirects=False, timeout=(8, 25),
-                     headers={"Accept-Encoding": "identity", "User-Agent": "MinkerPage-Media/1.0 (https://minkerpage.ch)"})
+    # Only the Archive resolver may use the fixed Archive CDN redirect policy.
+    if item.get("archive_identifier"):
+        r = movies_archive.media_response(item)
+    else:
+        if not _allowed_url(item["url"]):
+            raise RuntimeError("Source is not permitted")
+        r = requests.get(item["url"], stream=True, allow_redirects=False, timeout=(8, 25),
+                         headers={"Accept-Encoding": "identity", "User-Agent": "MinkerPage-Media/1.0 (https://minkerpage.ch)"})
     try:
         if r.status_code != 200:
             raise RuntimeError("Source is temporarily unavailable")
@@ -243,6 +290,12 @@ def _save(root, item, lock):
             if job["received"] != length:
                 raise RuntimeError("Incomplete download")
         os.replace(partial, target)
+        if item.get("archive_identifier"):
+            try:
+                _record_archive(root,item)
+            except Exception:
+                target.unlink(missing_ok=True)
+                raise
         job.update(status="complete")
     except (OSError, requests.RequestException, RuntimeError, ValueError) as exc:
         if not partial.is_symlink():
@@ -310,8 +363,17 @@ def create_movies_blueprint(get_db_connection=None):
             abort(415)
         return owner(bearer())
 
-    def find(root, item_id):
+    def find(root, item_id, resolve_remote=False):
         item = _library(root).get(item_id)
+        if not item and resolve_remote and item_id.startswith("ia-"):
+            try:
+                item=movies_archive.resolve(item_id[3:])
+            except (requests.RequestException,RuntimeError,ValueError,TypeError):
+                abort(502,description="Archive metadata is temporarily unavailable")
+            if item:
+                item["path"]=_archive_target(root,item)
+            else:
+                abort(404,description="No authorized downloadable video file is listed for this title")
         if not item:
             abort(404)
         return item
@@ -356,11 +418,42 @@ def create_movies_blueprint(get_db_connection=None):
         except (OSError, RuntimeError):
             abort(503, description="Private media storage is unavailable")
 
+    @bp.route("/archive")
+    def archive():
+        cookie_owner()
+        page=max(1,min(500,request.args.get("page",1,type=int)))
+        kind=request.args.get("type","all")
+        if kind not in ("all","movie","series"):
+            abort(400)
+        try:
+            data=movies_archive.search(request.args.get("q",""),kind,page)
+            root=_root()
+            saved=_saved_archive(root)
+            data["items"]=[_public(root,saved[i["id"]]) if i["id"] in saved else i for i in data["items"]]
+            return jsonify(data)
+        except (requests.RequestException,RuntimeError,ValueError,OSError,TypeError):
+            abort(503,description="Archive catalog is temporarily unavailable")
+
+    @bp.route("/items/<item_id>/details")
+    def details(item_id):
+        cookie_owner()
+        root=_root()
+        try:
+            item=find(root,item_id,resolve_remote=True)
+        except HTTPException as exc:
+            if exc.code==404:
+                return jsonify(resolution=None,duration=None,downloadable=False)
+            raise
+        # Metadata only; no video source is opened by this endpoint.
+        result=_public(root,item)
+        return jsonify(resolution=result.get("resolution"),duration=result.get("duration"),
+                       size=result.get("size"),downloadable=result["downloadable"])
+
     @bp.route("/items/<item_id>/save", methods=["POST"])
     def save(item_id):
         write_owner()
         root = _root()
-        item = find(root, item_id)
+        item = find(root, item_id, resolve_remote=True)
         if _stored(root, item):
             return jsonify(ok=True, status="complete")
         if not item.get("url"):
@@ -392,6 +485,8 @@ def create_movies_blueprint(get_db_connection=None):
             except BlockingIOError:
                 return jsonify(error="Wait for the active download to finish"), 409
             item["path"].unlink()
+            if item.get("archive_identifier"):
+                _archive_meta(root,item).unlink(missing_ok=True)
             try:
                 job = json.loads((root / "job.json").read_text(encoding="utf-8"))
                 if job.get("id") == item_id:
@@ -414,7 +509,7 @@ def create_movies_blueprint(get_db_connection=None):
     def download(item_id):
         cookie_owner()
         root = _root()
-        item = find(root, item_id)
+        item = find(root, item_id, resolve_remote=request.method=="GET")
         filename = (secure_filename(item["title"]) or item_id) + item["path"].suffix.lower()
         if _stored(root, item):
             return send_file(item["path"], as_attachment=True, download_name=filename, conditional=True, max_age=0)

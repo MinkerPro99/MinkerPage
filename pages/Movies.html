@@ -7,6 +7,8 @@
 <title>Screenroom · MinkerPage</title>
 <style>
 :root{color-scheme:dark;--bg:#0b0e15;--paper:#161b28;--line:#30394d;--text:#f4f5fb;--sub:#bac4d7;--accent:#b9a9fc}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 82% 0,#28213c 0,transparent 49%),var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}button,input,select,a{font:inherit}a{color:inherit}button,a.button{cursor:pointer;color:inherit;text-decoration:none;border:1px solid var(--line);background:#1c2334;border-radius:.7rem;padding:.6rem .88rem;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-weight:650}button:hover,a.button:hover{border-color:var(--accent)}.primary{background:var(--accent)!important;color:#1a1130!important;border-color:transparent!important}.ghost{background:transparent}button:disabled{opacity:.6;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:3px}[hidden]{display:none!important}input,select{color:var(--text);background:#0d101a;border:1px solid var(--line);border-radius:.7rem;min-height:44px;padding:.6rem .85rem}.wrap{max-width:1190px;margin:auto;padding:0 clamp(1rem,4vw,3rem)}header{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding-block:1.2rem!important;border-bottom:1px solid #7784a42c}.wordmark{display:flex;align-items:center;gap:.7rem;font-weight:800;letter-spacing:-.02em}.icon{width:2.4rem;height:2.4rem;border:1px solid #baa9fb70;background:#3b2d5d;border-radius:.65rem;display:grid;place-items:center;color:#efe9ff}.icon svg{width:1.25rem;height:1.25rem}.actions{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}.eyebrow{color:#d1c2ff;letter-spacing:.12em;font-size:.82rem;font-weight:750;text-transform:uppercase}.hero{padding:clamp(2rem,7vw,5rem) 0 1.6rem}.hero h1,.signin h1{margin:.28em 0 .22em;font-size:clamp(2.3rem,7vw,4.6rem);line-height:1.02;letter-spacing:-.065em}.sub{color:var(--sub)}.signin{margin:clamp(2rem,8vw,6rem) auto;padding:clamp(1.15rem,5vw,2.4rem);max-width:34rem;background:#171b29;border:1px solid var(--line);border-radius:1.25rem}.signin h1{font-size:clamp(2.2rem,6vw,3.1rem)}.signin label{display:grid;gap:.4rem;margin:1rem 0}.signin button{width:100%}.status{min-height:1.5rem;color:#d5c9f6;margin:.6rem 0}.status[data-error=true]{color:#ffc2ca}.filters{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0}.search{flex:1;min-width:min(15rem,100%)}.store{border:1px solid var(--line);background:#171c2a;padding:.75rem 1rem;border-radius:.8rem;display:flex;justify-content:space-between;gap:.8rem;align-items:center;flex-wrap:wrap}.store strong{font-size:.92rem}.store span{color:var(--sub)}.player{margin:1rem 0;background:var(--paper);border:1px solid var(--line);border-radius:1rem;padding:1rem}.player video{width:100%;max-height:65vh;background:#000;border-radius:.6rem;display:block}.player h2{font-size:1.15rem;margin:0}.player .bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.7rem}.browse{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:1rem;margin:1rem 0 3rem}.card{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:1rem;overflow:hidden;background:var(--paper)}.art{min-height:7rem;padding:1rem;display:flex;align-items:end;justify-content:space-between;gap:.5rem;background:linear-gradient(120deg,#262b4d,#493358);color:#f2e7ff}.art[data-type=series]{background:linear-gradient(120deg,#263249,#24434a)}.art svg{width:3rem;height:3rem;opacity:.85}.badge{background:#111423e8;border-radius:2rem;padding:.24rem .64rem;font-size:.78rem;font-weight:700}.card .content{display:flex;flex:1;flex-direction:column;padding:1rem;gap:.55rem;overflow-wrap:anywhere}.card h3{font-size:1.17rem;margin:0;line-height:1.25}.card p{margin:0;color:var(--sub);font-size:.92rem}.card .actions{margin-top:auto;padding-top:.5rem}.card .actions button,.card .actions a{font-size:.875rem}.jobs{background:var(--paper);border:1px solid var(--line);padding:.8rem 1rem;border-radius:.8rem;margin:.75rem 0}.jobs h2{font-size:1rem;margin:.2rem 0}.jobs ul{padding-left:1.2rem;margin:.4rem 0}.jobs progress{margin-left:.5rem;max-width:40%;accent-color:var(--accent)}.empty{padding:2rem 1rem;border:1px dashed var(--line);border-radius:1rem;text-align:center;color:var(--sub)}@media(max-width:440px){header .wordmark{font-size:.9rem}header{gap:.5rem}header .actions button,header a.button{font-size:.8rem;padding:.5rem}.filters select{flex:1}.hero{padding-top:2.3rem}}
+.gallery-nav,.paging{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center}.gallery-nav{margin:1.35rem 0 .6rem}.gallery-nav [aria-pressed=true]{background:var(--accent);color:#1a1130;border-color:transparent}.paging{justify-content:center;margin:0 0 2rem}.gallery-meta{color:var(--sub);margin:.5rem 0;min-height:1.5rem}.art{position:relative;isolation:isolate;aspect-ratio:16/9;min-height:0}.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}.art.is-image svg{visibility:hidden}.art .badge{margin-left:auto}.content .credit{font-size:.82rem}.content .credit a{color:#d2c7fb;text-underline-offset:.14em}.browse{margin-bottom:1.3rem}
+.content .format{font-size:.86rem;color:#ccc3e5;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -17,17 +19,22 @@
 <p id="loading" class="status" role="status">Checking your session…</p>
 <section id="app" hidden><div class="hero"><div class="eyebrow">Private library</div><h1>Movies &amp; series</h1><p class="sub">Download to your computer, or save to the server to watch here.</p></div>
 <div class="store"><strong>Server storage</strong><span id="storage">Unavailable</span></div>
-<div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><select id="location" aria-label="Storage filter"><option value="">Any location</option><option value="stored">On server</option><option value="remote">Not on server</option></select><button type="button" id="refresh">Refresh</button></div>
+<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="archive" aria-pressed="true">Browse</button><button type="button" data-view="starter" aria-pressed="false">Starter library</button><button type="button" data-view="stored" aria-pressed="false">On server</button></nav>
+<div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
+<p id="gallery-meta" class="gallery-meta" role="status"></p>
 <p id="status" class="status" role="status"></p>
 <section id="player" class="player" hidden><div class="bar"><h2 id="playing"></h2><button type="button" id="close-player">Close player</button></div><video id="video" controls playsinline preload="metadata"></video></section>
 <section id="jobs" class="jobs" aria-label="Server downloads" hidden><h2>Server downloads</h2><ul id="job-list"></ul></section>
-<p id="empty" class="empty" hidden></p><div class="browse" id="library"></div></section>
+<p id="empty" class="empty" hidden></p><div class="browse" id="library"></div><nav class="paging" id="paging" aria-label="Gallery pages" hidden><button type="button" id="previous">Previous</button><span id="page-number"></span><button type="button" id="next-page">Next</button></nav></section>
 </main>
 <script>
 'use strict';
 const $=sel=>document.querySelector(sel);
 const base='/api/movies';
 let items=[],jobs=[],token='',timer=0,generation=0,refreshSeq=0,playingId='',pending=new Set(),signedIn=false;
+let view='archive',archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
+const detailsCache=new Map(),detailNodes=new Map(),detailQueue=new Set(),detailFlight=new Map();
+let detailObserver;
 let initialToken='';
 try{initialToken=localStorage.getItem('calendarAuthToken')||'';}catch{}
 function note(el,text,error=false){el.textContent=text;el.dataset.error=String(error);}
@@ -42,7 +49,7 @@ async function json(path,options={}){
 }
 function closePlayer(){const v=$('#video');playingId='';v.pause();v.removeAttribute('src');v.load();$('#player').hidden=true;}
 function showSignIn(message=''){
- signedIn=false;token='';items=[];jobs=[];pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
+ stopDetails();detailsCache.clear();signedIn=false;token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
  $('#auth').elements.password.value='';note($('#auth-status'),message,Boolean(message));
 }
 function showLibrary(){
@@ -58,17 +65,92 @@ function play(item){
  $('#player').scrollIntoView({block:'nearest'});
 }
 function button(text,click,primary=false){const b=el('button',text,primary?'primary':'');b.type='button';b.onclick=click;return b;}
+function httpsUrl(value){try{if(typeof value!=='string'||!value)return '';const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 function artFor(item){
  const art=el('div','','art');art.dataset.type=item.type;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.15');
  const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',item.type==='series'?'M3 6h18v12H3z M9 21h6 M8 3l4 3 4-3 M9 10l5 2-5 2z':'M4 4h16v16H4z M8 4v16 M16 4v16 M4 9h4 M4 15h4 M16 9h4 M16 15h4 M10 9l4 3-4 3z');svg.append(p);
- art.append(svg,el('span',item.stored?'On server':item.type==='series'?'Episode':'Movie','badge'));return art;
+ const url=httpsUrl(item.thumbnail);
+ if(url){
+  const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+  img.addEventListener('error',()=>{art.classList.remove('is-image');img.remove()},{once:true});
+  img.addEventListener('load',()=>art.classList.add('is-image'),{once:true});
+  img.src=url;art.append(img);
+ }
+ art.append(svg,el('span',item.stored?'On server':item.type==='series'?'TV / episode':'Movie','badge'));return art;
+}
+function resolutionText(value){
+ return typeof value==='string'&&value.trim()?value.trim().slice(0,40):'Unknown resolution';
+}
+function durationText(value){
+ if(typeof value==='string'&&value.trim()&&!/^\d+(\.\d+)?$/.test(value.trim()))return value.trim().slice(0,36);
+ const seconds=Math.floor(Number(value));if(!Number.isFinite(seconds)||seconds<=0)return 'Unknown duration';
+ const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),sec=seconds%60;
+ return h?h+'h'+(m?' '+m+'m':''):m?m+'m'+(sec?' '+sec+'s':''):sec+'s';
+}
+function hasMeta(item){return resolutionText(item.resolution)!=='Unknown resolution'&&durationText(item.duration)!=='Unknown duration';}
+function paintDetails(record,cached={}){
+ const item={...record.item,...cached};record.line.textContent=resolutionText(item.resolution)+' · '+durationText(item.duration);
+ record.size.textContent=item.size==null?'':bytes(item.size);record.size.hidden=item.size==null;
+ if(typeof cached.downloadable==='boolean'&&cached.downloadable!==record.availability){
+  record.availability=cached.downloadable;record.renderActions(item);
+ }
+}
+function stopDetails(){
+ detailObserver?.disconnect();detailNodes.clear();detailQueue.clear();
+ for(const controller of detailFlight.values())controller.abort();
+ detailFlight.clear();
+}
+function pumpDetails(){
+ while(signedIn&&view==='archive'&&detailFlight.size<2&&detailQueue.size){
+  const id=detailQueue.values().next().value;detailQueue.delete(id);
+  if(detailsCache.has(id)||detailFlight.has(id)||!detailNodes.has(id))continue;
+  const c=new AbortController();detailFlight.set(id,c);
+  json(endpoint({id},'details'),{signal:c.signal}).then(d=>{
+   if(c.signal.aborted||detailFlight.get(id)!==c)return;
+   const data={};if(typeof d.resolution==='string'&&d.resolution.trim())data.resolution=d.resolution;
+   if((typeof d.duration==='number'&&d.duration>0)||(typeof d.duration==='string'&&d.duration.trim()))data.duration=d.duration;
+   if(typeof d.size==='number'&&d.size>0)data.size=d.size;
+   if(typeof d.downloadable==='boolean')data.downloadable=d.downloadable;
+   detailsCache.set(id,data);const record=detailNodes.get(id);if(record)paintDetails(record,data);
+  }).catch(()=>{if(!c.signal.aborted&&detailFlight.get(id)===c)detailsCache.set(id,{});}).finally(()=>{
+   if(detailFlight.get(id)===c){detailFlight.delete(id);pumpDetails();}
+  });
+ }
+}
+function watchDetails(id,card){
+ if(!('IntersectionObserver' in window)||detailsCache.has(id)||detailFlight.has(id))return;
+ if(!detailObserver)detailObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   const key=entry.target.dataset.detailId;
+   if(detailNodes.get(key)?.card!==entry.target)continue;
+   if(entry.isIntersecting)detailQueue.add(key);else detailQueue.delete(key);
+  }
+  pumpDetails();
+ });
+ card.dataset.detailId=id;detailObserver.observe(card);
 }
 function list(){
- const q=$('#search').value.trim().toLowerCase(),type=$('#type').value,loc=$('#location').value;
- const filtered=items.filter(i=>(!type||i.type===type)&&(!loc||(loc==='stored')===Boolean(i.stored))&&(!q||[i.title,i.series].some(v=>String(v||'').toLowerCase().includes(q))));
- const wrap=$('#library'),empty=$('#empty');wrap.replaceChildren();
- empty.hidden=Boolean(filtered.length);empty.textContent=items.length?'No titles match these filters.':'No titles have been added to the library yet.';
+ const q=$('#search').value.trim().toLowerCase(),type=$('#type').value;
+ const local=new Map(items.map(i=>[String(i.id),i]));
+ const fallback=view==='archive'&&!!archiveError;
+ const usingArchive=view==='archive'&&!fallback;
+ const localMatches=items.filter(i=>(view!=='stored'||i.stored)&&(!type||i.type===type)&&(!q||[i.title,i.series].some(v=>String(v||'').toLowerCase().includes(q))));
+ const filtered=usingArchive?archive.map(i=>{
+  const match=local.get(String(i.id));return match?{...i,stored:Boolean(match.stored),managed:Boolean(match.managed),size:match.size??i.size,resolution:match.resolution??i.resolution,duration:match.duration??i.duration}:i;
+ }):localMatches;
+ const wrap=$('#library'),empty=$('#empty');detailObserver?.disconnect();detailNodes.clear();detailQueue.clear();wrap.replaceChildren();
+ const meta=$('#gallery-meta'),pages=$('#paging');
+ if(usingArchive&&archiveLoading)meta.textContent='Loading the Archive catalog…';
+ else if(usingArchive)meta.textContent=archiveTotal.toLocaleString()+' public-domain-labelled Archive records';
+ else if(fallback)meta.textContent='Archive catalog unavailable. Showing the starter library and server files.';
+ else meta.textContent=filtered.length.toLocaleString()+(view==='stored'?' on server':' in the starter library');
+ empty.hidden=Boolean(filtered.length)||(usingArchive&&archiveLoading);
+ empty.textContent=view==='stored'&&!items.some(i=>i.stored)?'Nothing saved on the server yet.':q||type?'No titles match these filters.':usingArchive?'No Archive titles found.':'No titles have been added to the library yet.';
+ pages.hidden=!usingArchive||archiveLoading||(archivePage===1&&!hasMore);
+ $('#previous').disabled=archivePage<=1;
+ $('#next-page').disabled=!hasMore;
+ $('#page-number').textContent='Page '+archivePage+(pageSize&&archiveTotal?' of '+Math.ceil(archiveTotal/pageSize):'');
  for(const item of filtered){
   const card=el('article','','card'),body=el('div','','content'),actions=el('div','','actions');
   card.append(artFor(item),body);
@@ -78,22 +160,37 @@ function list(){
    if(part)body.append(el('p',part));
   }
   if(item.description)body.append(el('p',item.description));
-  if(item.source)body.append(el('p',item.source));
-  if(item.size!=null)body.append(el('p',bytes(item.size)));
-  body.append(actions);
-  const busy=pending.has(String(item.id))||jobs.some(j=>String(j.id)===String(item.id)&&j.status==='downloading');
-  if(item.stored)actions.append(button('Watch',()=>play(item),true));
-  if(item.downloadable||item.stored){const a=el('a','Download to PC','button');a.href=endpoint(item,'download');actions.append(a);}
-  if(!item.stored&&item.downloadable){const b=button(busy?'Saving…':'Save on server',()=>save(item),true);b.disabled=busy||!token;actions.append(b);}
-  if(item.stored&&item.managed&&token)actions.append(button('Remove server copy',()=>removeSaved(item)));
-  if(!actions.children.length)body.append(el('p','No media file available.'));
+  if(item.year)body.append(el('p',String(item.year)));
+  const sourceUrl=httpsUrl(item.source_link);
+  if(item.source||item.rights||sourceUrl){
+   const credit=el('p','','credit');
+   if(sourceUrl){const a=el('a',item.source||'Source & rights');a.href=sourceUrl;a.target='_blank';a.rel='noopener noreferrer';credit.append(a);}
+   else if(item.source)credit.append(document.createTextNode(String(item.source)));
+   if(item.rights)credit.append(document.createTextNode((sourceUrl||item.source?' · ':'')+String(item.rights)));
+   body.append(credit);
+  }
+  const format=el('p','','format'),size=el('p');
+  body.append(format,size,actions);
+  const renderActions=i=>{
+   actions.replaceChildren();
+   const busy=pending.has(String(i.id))||jobs.some(j=>String(j.id)===String(i.id)&&j.status==='downloading');
+   if(i.stored)actions.append(button('Watch',()=>play(i),true));
+   if(i.downloadable||i.stored){const a=el('a','Download to PC','button');a.href=endpoint(i,'download');a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}
+   if(!i.stored&&i.downloadable){const b=button(busy?'Saving…':'Save on server',()=>save(i),true);b.disabled=busy||!token;actions.append(b);}
+   if(i.stored&&i.managed&&token)actions.append(button('Remove server copy',()=>removeSaved(i)));
+   if(!actions.children.length)actions.append(el('p','No media file available.'));
+  };
+  const id=String(item.id), cached=detailsCache.get(id)||{},record={item,card,line:format,size,renderActions,availability:item.downloadable};
+  paintDetails(record,cached);
+  if(record.availability===item.downloadable)renderActions(item);
+  if(usingArchive&&!hasMeta(item)){detailNodes.set(id,record);watchDetails(id,card);}
   wrap.append(card);
  }
 }
 function showJobs(){
  $('#jobs').hidden=!jobs.length;const out=$('#job-list');out.replaceChildren();
  for(const job of jobs){
-  const item=items.find(i=>String(i.id)===String(job.id));const title=item?.title||'Media file';
+  const item=[...items,...archive].find(i=>String(i.id)===String(job.id));const title=item?.title||'Media file';
   if(job.status==='downloading'){
    const detail=bytes(job.received)+(Number(job.total)>0?' of '+bytes(job.total):'');
    const row=el('li',title+' · Saving '+detail);const p=el('progress');p.setAttribute('aria-label','Saving '+title);
@@ -114,7 +211,7 @@ async function refresh(){
   items=Array.isArray(d.items)?d.items:[];jobs=Array.isArray(d.jobs)?d.jobs:[];
   if(playingId&&!items.some(i=>String(i.id)===playingId&&i.stored))closePlayer();
   $('#storage').textContent=d.storage?bytes(d.storage.used)+' / '+bytes(d.storage.limit):'Unavailable';
-  showLibrary();list();showJobs();schedule();return true;
+  showLibrary();list();showJobs();schedule();if(view==='archive'&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
  }catch(e){
   if(id!==generation||seq!==refreshSeq)return false;
   if(e.status===401||e.status===403){showSignIn('Sign in to access the private library.');return false;}
@@ -170,8 +267,41 @@ $('#logout').onclick=async ()=>{
 };
 $('#close-player').onclick=closePlayer;
 $('#video').onerror=()=>{if(playingId)note($('#status'),'This video could not be loaded or played in your browser.',true);};
-$('#refresh').onclick=()=>{note($('#status'),'');refresh();};
-$('#search').oninput=list;$('#type').onchange=list;$('#location').onchange=list;
+async function loadArchive(page=1){
+ if(!signedIn||view!=='archive')return;
+ stopDetails();archiveRequest?.abort();
+ const request=new AbortController();archiveRequest=request;
+ archiveLoading=true;archiveLoaded=true;archiveError='';archive=[];list();
+ const params=new URLSearchParams({page:String(page),q:$('#search').value.trim(),type:$('#type').value||'all'});
+ try{
+  const data=await json(base+'/archive?'+params,{signal:request.signal});
+  if(archiveRequest!==request)return;
+  if(!Array.isArray(data.items))throw new Error('Invalid gallery response');
+  archive=data.items;archiveTotal=Number(data.total)||0;pageSize=Number(data.pageSize)||0;
+  archivePage=Number(data.page)||page;hasMore=Boolean(data.hasMore);
+ }catch(e){
+  if(archiveRequest!==request||request.signal.aborted)return;
+  if(e.status===401||e.status===403){showSignIn('Sign in to access the private library.');return;}
+  archiveError=e.message||'Archive unavailable';
+ }finally{
+  if(archiveRequest===request){archiveRequest=null;archiveLoading=false;list();showJobs();}
+ }
+}
+function changeView(v){
+ view=v;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
+ for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===v));
+ if(v==='archive')loadArchive();else list();
+}
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>changeView(b.dataset.view);
+$('#previous').onclick=()=>loadArchive(archivePage-1);
+$('#next-page').onclick=()=>loadArchive(archivePage+1);
+$('#refresh').onclick=()=>{note($('#status'),'');refresh();if(view==='archive'){clearTimeout(searchTimer);loadArchive();}};
+$('#search').oninput=()=>{
+ clearTimeout(searchTimer);
+ if(view==='archive'){stopDetails();archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoading=true;archiveError='';list();searchTimer=setTimeout(()=>loadArchive(),280);}
+ else list();
+};
+$('#type').onchange=()=>{clearTimeout(searchTimer);if(view==='archive')loadArchive();else list();};
 if(initialToken)start(initialToken);else{json(base+'/session',{method:'DELETE'}).catch(()=>{});showSignIn();}
 </script>
 </body>
