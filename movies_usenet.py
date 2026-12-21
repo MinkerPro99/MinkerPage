@@ -1,0 +1,231 @@
+"""Owner-authorized, manual SABnzbd bridge. No automatic searches or downloads.
+
+Only operator-approved HTTPS indexer hosts may supply an NZB. Credentials and
+opaque one-use result IDs remain outside the public site. No uploads/posting,
+RSS, automatic requesting, or automatic importing of downloaded media.
+"""
+from __future__ import annotations
+
+from contextlib import closing
+import fcntl
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import sqlite3
+import stat
+import time
+from urllib.parse import urlsplit
+from xml.etree import ElementTree
+
+import requests
+
+SAB = 'http://127.0.0.1:18080/api'
+GIB = 1024 ** 3
+MAX_QUEUE_SIZE = 8 * GIB
+MAX_RESPONSE = 2 * 1024 * 1024
+MAX_NZB = 8 * 1024 * 1024
+TOKEN = re.compile(r'^[0-9a-f]{40}$')
+SIZE = re.compile(r'^([0-9]+(?:\.[0-9]+)?)\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$', re.I)
+HOST = re.compile(r'^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$', re.I)
+
+
+class BridgeError(Exception):
+    """Only fixed, public-safe error strings are used."""
+
+
+def config(root):
+    path = root / 'usenet-settings.json'
+    try:
+        # A root-owned 0600 config must not be a link or an open directory.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'r', encoding='utf-8') as file:
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077 or info.st_size > 8192:
+                raise BridgeError('Usenet settings must be private and owned by the API user.')
+            data = json.load(file)
+    except FileNotFoundError:
+        raise BridgeError('Usenet search is not configured on this server yet.') from None
+    except (OSError, ValueError):
+        raise BridgeError('Usenet settings are unavailable or invalid.') from None
+    key = data.get('api_key') if isinstance(data, dict) else None
+    hosts = data.get('indexer_hosts') if isinstance(data, dict) else None
+    if not isinstance(key, str) or not re.fullmatch(r'[a-zA-Z0-9]{20,128}', key) or not isinstance(hosts, list) or not hosts or len(hosts) > 10 or any(not isinstance(h, str) or not HOST.fullmatch(h) or '.' not in h for h in hosts):
+        raise BridgeError('Usenet settings are incomplete.')
+    return key, {h.lower() for h in hosts}
+
+
+def bounded(response, limit):
+    response.raise_for_status()
+    if response.status_code != 200:
+        raise BridgeError('The download service returned an unexpected response.')
+    content = bytearray()
+    end = time.monotonic() + 30
+    for chunk in response.iter_content(32768):
+        content.extend(chunk)
+        if len(content) > limit or time.monotonic() > end:
+            raise BridgeError('The service response exceeded its size or time limit.')
+    return bytes(content)
+
+
+def sab(key, mode, fields=None, nzb=None):
+    params = {'mode': mode, 'output': 'json', 'apikey': key, **(fields or {})}
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            if nzb is None:
+                response = session.get(SAB, params=params, timeout=(3, 22), stream=True, allow_redirects=False)
+            else:
+                response = session.post(SAB, data=params, files={'nzbfile': ('selected.nzb', nzb, 'application/x-nzb')}, timeout=(3, 22), stream=True, allow_redirects=False)
+            with response:
+                raw = bounded(response, MAX_RESPONSE)
+        data = json.loads(raw)
+    except (requests.RequestException, ValueError, OSError):
+        raise BridgeError('SABnzbd could not be reached or returned an invalid response.') from None
+    if not isinstance(data, dict) or data.get('status') is False or data.get('error'):
+        raise BridgeError('SABnzbd rejected the request. Check its configuration and queue.')
+    return data
+
+
+def safe_url(value, hosts):
+    if not isinstance(value, str) or len(value) > 4096 or any(c in value for c in ('\r', '\n', '\\')):
+        return False
+    try:
+        parts = urlsplit(value)
+        return (parts.scheme == 'https' and parts.hostname in hosts and parts.port in (None, 443)
+                and not parts.username and not parts.password and bool(parts.path) and not parts.fragment)
+    except ValueError:
+        return False
+
+
+def parsed_size(value):
+    match = SIZE.fullmatch(str(value).strip())
+    if not match:
+        return 0
+    factor = {'b': 1, 'kb': 1000, 'mb': 1000 ** 2, 'gb': 1000 ** 3, 'tb': 1000 ** 4,
+              'kib': 1024, 'mib': 1024 ** 2, 'gib': GIB, 'tib': GIB * 1024}[match[2].lower()]
+    try:
+        return int(float(match[1]) * factor)
+    except (OverflowError, ValueError):
+        return 0
+
+
+def db(root):
+    path = root / 'usenet-results.sqlite3'
+    fd = os.open(path, os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise BridgeError('Private search cache is unavailable.')
+    finally:
+        os.close(fd)
+    conn = sqlite3.connect(path, timeout=5)
+    conn.execute('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, size INTEGER NOT NULL, expires INTEGER NOT NULL)')
+    return conn
+
+
+def search(root, query, kind):
+    key, hosts = config(root)
+    query = str(query).strip()
+    if not 2 <= len(query) <= 100 or any(ord(c) < 32 for c in query):
+        raise BridgeError('Enter a search term between 2 and 100 characters.')
+    cat = {'all': '2000,5000', 'movie': '2000', 'series': '5000'}.get(kind)
+    if not cat:
+        raise BridgeError('Choose Movies, Series or All titles.')
+    result = sab(key, 'nzbsearch', {'search': query, 'cat': cat}).get('nzbsearch')
+    if not isinstance(result, dict) or not isinstance(result.get('results'), list):
+        raise BridgeError('No indexer results are available. Check the configured indexer in SABnzbd.')
+    items = []
+    now = int(time.time())
+    with closing(db(root)) as conn, conn:
+        conn.execute('DELETE FROM results WHERE expires < ?', (now,))
+        for item in result['results'][:100]:
+            if not isinstance(item, dict) or not safe_url(item.get('url'), hosts) or item.get('password') not in (False, None, 0):
+                continue
+            title = str(item.get('title') or '').strip()[:250]
+            size = parsed_size(item.get('size_str'))
+            if not title or not 0 < size <= MAX_QUEUE_SIZE:
+                continue
+            token = secrets.token_hex(20)
+            conn.execute('INSERT INTO results VALUES (?,?,?,?,?)', (token, item['url'], title, size, now + 600))
+            items.append({'id': token, 'title': title, 'size': size, 'age': str(item.get('age') or '')[:25], 'category': str(item.get('category') or '')[:100]})
+        conn.execute('DELETE FROM results WHERE id IN (SELECT id FROM results ORDER BY expires DESC LIMIT -1 OFFSET 500)')
+    return {'items': items, 'limited': len(items) < len(result['results']), 'maxSize': MAX_QUEUE_SIZE}
+
+
+def fetch_nzb(url, hosts):
+    if not safe_url(url, hosts):
+        raise BridgeError('The selected source is not approved.')
+    try:
+        # Exact operator-approved origin only, HTTPS, no redirect, no proxy or local IP destinations.
+        ips = socket.getaddrinfo(urlsplit(url).hostname, 443, type=socket.SOCK_STREAM)
+        if not ips or any(not ipaddress.ip_address(info[4][0]).is_global for info in ips):
+            raise BridgeError('The selected source does not resolve publicly.')
+        with requests.Session() as sess:
+            sess.trust_env = False
+            with sess.get(url, timeout=(4, 12), stream=True, allow_redirects=False) as response:
+                raw = bounded(response, MAX_NZB)
+    except (OSError, requests.RequestException, ValueError):
+        raise BridgeError('The selected NZB could not be retrieved securely.') from None
+    if re.search(br'<!ENTITY|<!DOCTYPE[^>]*\[', raw, re.I) or b'\x00' in raw:
+        raise BridgeError('The NZB contains unsupported XML.')
+    try:
+        document = ElementTree.fromstring(raw)
+        if document.tag.rsplit('}', 1)[-1] != 'nzb' or not any(n.tag.rsplit('}', 1)[-1] == 'file' for n in document):
+            raise ValueError()
+        total = 0
+        for node in document.iter():
+            if node.tag.rsplit('}', 1)[-1] == 'segment':
+                count = int(node.get('bytes', '0'))
+                if count <= 0:
+                    raise ValueError()
+                total += count
+                if total > MAX_QUEUE_SIZE:
+                    raise BridgeError('The NZB exceeds the maximum allowed download size.')
+        if not total:
+            raise ValueError()
+    except (ValueError, ElementTree.ParseError):
+        raise BridgeError('The selected source did not return a valid NZB.') from None
+    return raw, total
+
+
+def enqueue(root, token):
+    key, hosts = config(root)
+    if not isinstance(token, str) or not TOKEN.fullmatch(token):
+        raise BridgeError('Search again and select a valid result.')
+    with (root / '.usenet-queue.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise BridgeError('A download selection is already being processed.') from None
+        with closing(db(root)) as conn, conn:
+            row = conn.execute('SELECT url,title,size FROM results WHERE id=? AND expires>=?', (token, int(time.time()))).fetchone()
+            if not row:
+                raise BridgeError('This search result expired or was already submitted. Search again.')
+            url, title, size = row
+            if not 0 < size <= MAX_QUEUE_SIZE or shutil.disk_usage(root).free < 2 * size + 15 * GIB:
+                raise BridgeError('Not enough free server space for download and unpacking.')
+            queue = sab(key, 'queue').get('queue')
+            if not isinstance(queue, dict) or not isinstance(queue.get('slots'), list) or queue['slots']:
+                raise BridgeError('Finish the existing SABnzbd queue first.')
+            # Consume before transfer. An uncertain upstream response must never auto-retry.
+            conn.execute('DELETE FROM results WHERE id=?', (token,))
+        data, actual = fetch_nzb(url, hosts)
+        if shutil.disk_usage(root).free < 2 * actual + 15 * GIB:
+            raise BridgeError('Not enough free server space for the selected NZB.')
+        job_name = re.sub(r'[^A-Za-z0-9 ._()-]', '_', title).strip(' .')[:150] or 'Screenroom download'
+        result = sab(key, 'addfile', {'cat': '*', 'script': 'None', 'priority': 0, 'pp': 2, 'nzbname': job_name}, nzb=data)
+        if result.get('status') is not True or not result.get('nzo_ids'):
+            raise BridgeError('The download was not confirmed. Check SABnzbd before submitting again.')
+    return {'ok': True, 'title': title}
+
+
+def queue_status(root):
+    key, _ = config(root)
+    data = sab(key, 'queue').get('queue')
+    if not isinstance(data, dict) or not isinstance(data.get('slots'), list):
+        raise BridgeError('The SABnzbd queue is unavailable.')
+    return {'items': [{'title': str(s.get('filename') or 'Download')[:250], 'status': str(s.get('status') or '')[:40], 'progress': str(s.get('percentage') or '')[:15]} for s in data['slots'][:20] if isinstance(s, dict)]}

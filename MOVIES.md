@@ -58,3 +58,36 @@ browser need not contact Archive directly. The proxy retrieves only validated
 JPEG/PNG/WebP/GIF artwork from fixed official Archive paths, with size and
 timeout bounds, a small memory cache, and no video fetch. All movie downloads
 and saved-file streaming continue to use the original owner-only manual routes.
+
+## Manual Usenet bridge (optional)
+
+The owner-only Usenet tab is disabled until the API operator configures a
+private `usenet-settings.json` file at the media root (mode 0600, API user
+ownership, never in Git or httpdocs). Example shape (placeholders only):
+
+```json
+{"api_key":"YOUR_LOCAL_SABNZBD_API_KEY","indexer_hosts":["api.your-approved-indexer.example"]}
+```
+
+SABnzbd must run version 5.2 or newer on server loopback port 18080 with a
+passive Newznab-compatible indexer configured in Settings > Indexer Search.
+Use only sources permitted for your intended private use; disable RSS,
+automatic requests, post-processing scripts and posting. Leave External
+internet access at No access; no new router forwards for SABnzbd. The bridge
+uses the local SAB search and queue APIs only. Search requires an explicit
+button click, and queue submission requires a separate explicit confirmation.
+No search result URL or API key is sent to the browser. Result IDs expire
+within ten minutes and are single-use. The NZB must come from the operator's
+exact HTTPS host allowlist without redirects, satisfy size and XML checks,
+and fit an empty queue and the free-disk reserve. The maximum per result is
+8 GiB; this is not a guarantee of the final unpacked size. Password-protected
+results and unsupported/unknown sizes are excluded. Actual transfers are
+performed by SABnzbd in its existing isolated staging directory.
+
+Completed files are not imported automatically. Review and malware-scan them
+before moving approved video files to the shared Jellyfin library. This helps
+reduce exposure but cannot guarantee file safety. No personal movie files,
+NZBs, source credentials, or search cache belong in Git. The optional bridge
+uses the existing Flask and requests dependencies, with no new service or
+external access to SABnzbd. If an enqueue response is uncertain, inspect the
+queue instead of retrying automatically.

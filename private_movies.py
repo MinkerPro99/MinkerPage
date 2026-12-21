@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import requests
 import movies_archive
 import movies_discovery
+import movies_usenet
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import HTTPException
@@ -443,6 +444,42 @@ def create_movies_blueprint(get_db_connection=None):
             return jsonify(movies_discovery.search(request.args.get("q",""),kind,page))
         except (requests.RequestException,RuntimeError,ValueError,TypeError):
             abort(503,description="Discovery catalog temporarily unavailable")
+
+    @bp.route("/usenet/search", methods=["POST"])
+    def usenet_search():
+        write_owner()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            abort(400)
+        try:
+            return jsonify(movies_usenet.search(_root(), payload.get("q", ""), payload.get("type", "all")))
+        except movies_usenet.BridgeError as exc:
+            abort(503, description=str(exc))
+        except (OSError, RuntimeError, ValueError, TypeError):
+            abort(503, description="Usenet search unavailable")
+
+    @bp.route("/usenet/queue")
+    def usenet_queue():
+        cookie_owner()
+        try:
+            return jsonify(movies_usenet.queue_status(_root()))
+        except movies_usenet.BridgeError as exc:
+            abort(503, description=str(exc))
+        except (OSError, RuntimeError, ValueError, TypeError):
+            abort(503, description="Usenet queue unavailable")
+
+    @bp.route("/usenet/download", methods=["POST"])
+    def usenet_download():
+        write_owner()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or payload.get("confirm") is not True:
+            abort(400, description="Explicit confirmation is required")
+        try:
+            return jsonify(movies_usenet.enqueue(_root(), payload.get("id")))
+        except movies_usenet.BridgeError as exc:
+            abort(503, description=str(exc))
+        except (OSError, RuntimeError, ValueError, TypeError):
+            abort(503, description="Usenet download not confirmed; check SABnzbd before retrying")
 
     @bp.route("/archive")
     def archive():

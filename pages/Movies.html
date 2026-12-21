@@ -19,8 +19,9 @@
 <p id="loading" class="status" role="status">Checking your session…</p>
 <section id="app" hidden><div class="hero"><div class="eyebrow">Private library</div><h1>Movies &amp; series</h1><p class="sub">Find viewing options for newer releases, or browse the free archive and your server library.</p></div>
 <div class="store"><strong>Server storage</strong><span id="storage">Unavailable</span></div>
-<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="discover" aria-pressed="true">Discover</button><button type="button" data-view="archive" aria-pressed="false">Free archive</button><button type="button" data-view="starter" aria-pressed="false">Starter library</button><button type="button" data-view="stored" aria-pressed="false">On server</button></nav>
+<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="discover" aria-pressed="true">Discover</button><button type="button" data-view="archive" aria-pressed="false">Free archive</button><button type="button" data-view="starter" aria-pressed="false">Starter library</button><button type="button" data-view="stored" aria-pressed="false">On server</button><button type="button" data-view="usenet" aria-pressed="false">Usenet</button></nav>
 <div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
+<section id="usenet-panel" class="jobs" hidden><h2>Manual downloads</h2><p class="sub">Search an approved source, then confirm a specific result. Downloads stay in staging until you approve and scan the video. Nothing is downloaded automatically.</p><div class="actions"><button id="usenet-check" type="button">Check download queue</button></div><p id="usenet-state" role="status" class="status"></p></section>
 <p id="gallery-meta" class="gallery-meta" role="status"></p>
 <p id="status" class="status" role="status"></p>
 <section id="player" class="player" hidden><div class="bar"><h2 id="playing"></h2><button type="button" id="close-player">Close player</button></div><video id="video" controls playsinline preload="metadata"></video></section>
@@ -33,6 +34,7 @@ const $=sel=>document.querySelector(sel);
 const base='/api/movies';
 let items=[],jobs=[],token='',timer=0,generation=0,refreshSeq=0,playingId='',pending=new Set(),signedIn=false;
 let view='discover',archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
+let usenetItems=[],usenetNote='Enter a title and click Search.',usenetBusy=false,usenetSeq=0;
 const detailsCache=new Map(),detailNodes=new Map(),detailQueue=new Set(),detailFlight=new Map();
 let detailObserver;
 let initialToken='';
@@ -49,7 +51,7 @@ async function json(path,options={}){
 }
 function closePlayer(){const v=$('#video');playingId='';v.pause();v.removeAttribute('src');v.load();$('#player').hidden=true;}
 function showSignIn(message=''){
- stopDetails();detailsCache.clear();signedIn=false;token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
+ stopDetails();detailsCache.clear();signedIn=false;usenetItems=[];usenetSeq++;usenetBusy=false;usenetNote='Enter a title and click Search.';token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
  $('#auth').elements.password.value='';note($('#auth-status'),message,Boolean(message));
 }
 function showLibrary(){
@@ -135,7 +137,50 @@ function watchDetails(id,card){
  card.dataset.detailId=id;detailObserver.observe(card);
 }
 function catalogView(){return view==='archive'||view==='discover';}
+function listUsenet(){
+ const wrap=$('#library'),empty=$('#empty');wrap.replaceChildren();$('#paging').hidden=true;detailObserver?.disconnect();detailNodes.clear();detailQueue.clear();
+ $('#gallery-meta').textContent=usenetNote;empty.hidden=usenetBusy||Boolean(usenetItems.length);empty.textContent=usenetNote;
+ $('#refresh').disabled=usenetBusy;
+ for(const result of usenetItems){
+  const card=el('article','','card'),body=el('div','','content'),actions=el('div','','actions');
+  body.append(el('h3',result.title),el('p',[result.category,bytes(result.size),result.age].filter(Boolean).join(' · ')),el('p','Verify the source and contents before downloading. Runtime and resolution may be unknown.'),actions);
+  const b=button(result.queued?'Queued':'Download to server',()=>queueUsenet(result),true);b.disabled=usenetBusy||result.queued||!token;actions.append(b);card.append(body);wrap.append(card);
+ }
+}
+async function searchUsenet(){
+ if(!signedIn||view!=='usenet'||usenetBusy)return;
+ const q=$('#search').value.trim();if(q.length<2){usenetNote='Enter at least two characters.';listUsenet();return;}
+ const seq=++usenetSeq;usenetBusy=true;usenetItems=[];usenetNote='Searching configured indexers…';listUsenet();
+ try{
+  const data=await json(base+'/usenet/search',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({q,type:$('#type').value||'all'})});
+  if(seq!==usenetSeq||view!=='usenet')return;
+  usenetItems=Array.isArray(data.items)?data.items:[];usenetNote=usenetItems.length+' eligible results'+(data.limited?' · other results excluded by safety or size limits':'')+'. Select only a permitted download.';
+ }catch(e){if(seq!==usenetSeq)return;if(e.status===401||e.status===403){showSignIn(e.message);return;}usenetNote=e.message;}
+ finally{if(seq===usenetSeq){usenetBusy=false;if(view==='usenet')listUsenet();}}
+}
+async function queueUsenet(result){
+ if(!signedIn||view!=='usenet'||usenetBusy||result.queued||!token)return;
+ if(!confirm('Download '+result.title+' ('+bytes(result.size)+') to the server? Only confirm material you are permitted to download.'))return;
+ const seq=++usenetSeq;usenetBusy=true;listUsenet();
+ try{
+  const data=await json(base+'/usenet/download',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({id:result.id,confirm:true})});
+  if(seq!==usenetSeq||view!=='usenet')return;
+  if(!data.ok)throw new Error('Download not confirmed. Check the queue before retrying.');result.queued=true;usenetNote='Download queued. Check its progress below.';checkUsenetQueue();
+ }catch(e){if(seq!==usenetSeq)return;if(e.status===401||e.status===403){showSignIn(e.message);return;}usenetNote=e.message+' Check the queue before retrying.';}
+ finally{if(seq===usenetSeq){usenetBusy=false;if(view==='usenet')listUsenet();}}
+}
+async function checkUsenetQueue(){
+ if(!signedIn||view!=='usenet')return;
+ const active=generation;note($('#usenet-state'),'Checking queue…');
+ try{
+  const data=await json(base+'/usenet/queue');if(active!==generation||view!=='usenet')return;
+  const rows=Array.isArray(data.items)?data.items:[];
+  note($('#usenet-state'),rows.length?rows.map(r=>[r.title,r.status,r.progress?r.progress+'%':''].filter(Boolean).join(' · ')).join(' | '):'No active jobs. Completed files remain in SABnzbd staging.');
+ }catch(e){if(active===generation&&view==='usenet')note($('#usenet-state'),e.message,true);}
+}
+$('#usenet-check').onclick=checkUsenetQueue;
 function list(){
+ if(view==='usenet'){listUsenet();return;}
  const q=$('#search').value.trim().toLowerCase(),type=$('#type').value;
  const local=new Map(items.map(i=>[String(i.id),i]));
  const commercial=view==='discover'&&!archiveError;
@@ -303,20 +348,21 @@ async function loadArchive(page=1){
  }
 }
 function changeView(v){
- view=v;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
+ view=v;usenetSeq++;usenetBusy=false;$('#usenet-panel').hidden=v!=='usenet';$('#refresh').textContent=v==='usenet'?'Search':'Refresh';$('#refresh').disabled=false;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===v));
- if(catalogView())loadArchive();else list();
+ if(v==='usenet'){usenetItems=[];usenetNote='Enter a title and click Search.';listUsenet();checkUsenetQueue();}else if(catalogView())loadArchive();else list();
 }
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>changeView(b.dataset.view);
 $('#previous').onclick=()=>loadArchive(archivePage-1);
 $('#next-page').onclick=()=>loadArchive(archivePage+1);
-$('#refresh').onclick=()=>{note($('#status'),'');refresh();if(catalogView()){clearTimeout(searchTimer);loadArchive();}};
+$('#refresh').onclick=()=>{if(view==='usenet'){searchUsenet();return;}note($('#status'),'');refresh();if(catalogView()){clearTimeout(searchTimer);loadArchive();}};
+$('#search').onkeydown=e=>{if(e.key==='Enter'&&view==='usenet'){e.preventDefault();searchUsenet();}};
 $('#search').oninput=()=>{
- clearTimeout(searchTimer);
+ clearTimeout(searchTimer);if(view==='usenet')return;
  if(catalogView()){stopDetails();archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoading=true;archiveError='';list();searchTimer=setTimeout(()=>loadArchive(),280);}
  else list();
 };
-$('#type').onchange=()=>{clearTimeout(searchTimer);if(catalogView())loadArchive();else list();};
+$('#type').onchange=()=>{clearTimeout(searchTimer);if(view==='usenet')return;if(catalogView())loadArchive();else list();};
 if(initialToken)start(initialToken);else{json(base+'/session',{method:'DELETE'}).catch(()=>{});showSignIn();}
 </script>
 </body>
