@@ -160,3 +160,13 @@ PC copies, or a separate H.265 copy). Active compression of that video blocks
 deletion. There is no automatic deletion and no undo. The public API still uses
 its read-only library mount; the non-root helper performs the deletion. After
 updating the helper, restart it only when no compression/import is underway.
+
+Screenroom's compact search and library views show active SABnzbd jobs in a
+live download tray (and the matching search result while it remains visible).
+The read-only queue request returns only sanitized job IDs, titles, progress,
+size, ETA and aggregate speed. It checks recent local history when the queue
+is empty to distinguish completed jobs from failed ones; a completed transfer
+is not shown as an imported video until the media helper confirms it. The
+browser checks about every 2.5 seconds while downloading and less frequently
+when idle, pausing when the tab is hidden. This does not initiate searches or
+transfers, and never sends credentials to the browser.

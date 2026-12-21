@@ -10,6 +10,7 @@ from contextlib import closing
 import fcntl
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
@@ -259,7 +260,18 @@ def enqueue(root, token):
             try:
                 movies_helper_client.request('POST','/track',{'ids':result['nzo_ids'],'kind':kind,'confirm':True})
             except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):auto=False
-    return {'ok': True, 'title': title,'autoImport':auto}
+    return {'ok': True, 'title': title,'autoImport':auto,'jobIds':[i for i in result['nzo_ids'] if isinstance(i,str) and re.fullmatch(r'SABnzbd_nzo_[A-Za-z0-9_-]{1,100}',i)]}
+
+
+def number(value, maximum):
+    try:
+        n=float(str(value).strip().rstrip('%'))
+        return min(maximum,max(0,n)) if math.isfinite(n) else None
+    except (ValueError,TypeError,OverflowError):return None
+
+
+def public_job_id(value):
+    return value if isinstance(value,str) and re.fullmatch(r'SABnzbd_nzo_[A-Za-z0-9_-]{1,100}',value) else None
 
 
 def queue_status(root):
@@ -267,4 +279,21 @@ def queue_status(root):
     data = sab(key, 'queue').get('queue')
     if not isinstance(data, dict) or not isinstance(data.get('slots'), list):
         raise BridgeError('The SABnzbd queue is unavailable.')
-    return {'items': [{'title': str(s.get('filename') or 'Download')[:250], 'status': str(s.get('status') or '')[:40], 'progress': str(s.get('percentage') or '')[:15]} for s in data['slots'][:20] if isinstance(s, dict)]}
+    items=[]
+    for slot in data['slots'][:20]:
+        if not isinstance(slot,dict):continue
+        mb=number(slot.get('mb'),10**8);left=number(slot.get('mbleft'),10**8)
+        progress=number(slot.get('percentage'),100)
+        if progress is None and mb and left is not None:progress=100*max(0,mb-left)/mb
+        eta=slot.get('timeleft');eta=eta if isinstance(eta,str) and re.fullmatch(r'\d{1,4}:\d{2}:\d{2}',eta) and eta!='0:00:00' else None
+        items.append({'id':public_job_id(slot.get('nzo_id')),'title':str(slot.get('filename') or 'Download')[:250],'status':str(slot.get('status') or '')[:40],'progress':round(progress,1) if progress is not None else None,'total':round(mb*1024**2) if mb is not None else None,'received':round(max(0,mb-left)*1024**2) if mb is not None and left is not None else None,'eta':eta})
+    speed=number(data.get('kbpersec'),10**9)
+    recent=[]
+    # Only local read-only history is checked. Never infer success from a disappearing queue entry.
+    try:
+        history={} if items else sab(key,'history',{'limit':8}).get('history',{})
+        for row in history.get('slots',[])[:8]:
+            if isinstance(row,dict) and public_job_id(row.get('nzo_id')):
+                recent.append({'id':public_job_id(row['nzo_id']),'status':str(row.get('status') or '')[:40]})
+    except (BridgeError,ValueError,AttributeError,TypeError):pass
+    return {'items':items,'speedBytes':round(speed*1024) if speed is not None else None,'recent':recent}

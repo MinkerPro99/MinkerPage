@@ -30,6 +30,7 @@ class Tests(unittest.TestCase):
                 {'title':'too big','url':self.link,'size_str':'20 GB'},
                 {'title':'password','url':self.link,'size_str':'1 MB','password':True}]}}
         if mode=='queue': return {'queue':{'slots':[]}}
+        if mode=='history': return {'history':{'slots':[]}}
         if mode=='addfile': return {'status':True,'nzo_ids':['fake-id']}
         raise AssertionError(mode)
     def test_workflow(self):
@@ -82,6 +83,15 @@ class Tests(unittest.TestCase):
             r=self.client.post('/api/movies/helper/delete',json={'id':id,'confirm':True},headers=self.headers)
             self.assertEqual(r.status_code,200,r.data);helper.assert_called_once_with('POST','/delete',{'id':id,'confirm':True})
             self.assertTrue(video.exists())  # root API never unlinks the file itself
+    def test_queue_progress_sanitized(self):
+        def active(key,mode,fields=None,nzb=None):
+            if mode=='queue':return {'queue':{'kbpersec':'1024','slots':[{'nzo_id':'SABnzbd_nzo_example','filename':'Sample title','status':'Downloading','percentage':'34.2','mb':'100','mbleft':'65.8','timeleft':'0:01:02','url':'not-public','apikey':'not-public'}]}}
+            raise AssertionError(mode)
+        self.client.post('/api/movies/session',headers=self.headers)
+        with patch.object(u,'sab',side_effect=active):
+            r=self.client.get('/api/movies/usenet/queue')
+            self.assertEqual(r.status_code,200);row=r.json['items'][0];self.assertEqual(row['progress'],34.2);self.assertEqual(row['eta'],'0:01:02');self.assertEqual(r.json['speedBytes'],1048576);self.assertNotIn('not-public',r.get_data(as_text=True))
+
     def test_unconfigured(self):
         (self.root/'usenet-settings.json').unlink()
         with patch.object(u,'sab') as sab:
