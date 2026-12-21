@@ -1,0 +1,446 @@
+"""Owner-only media library. No background fetching until a user requests a save."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import requests
+from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
+from werkzeug.utils import secure_filename
+from werkzeug.exceptions import HTTPException
+
+COOKIE = "minker_movies_auth"
+PREFIX = "/api/movies"
+VIDEO_TYPES = {".mp4": "video/mp4", ".webm": "video/webm", ".m4v": "video/mp4",
+               ".mkv": "video/x-matroska", ".mov": "video/quicktime"}
+GIB = 1024**3
+MAX_FILE = 8 * GIB
+DEFAULT_CATALOG = [
+    {"id": "big-buck-bunny", "title": "Big Buck Bunny", "type": "movie",
+     "description": "An animated short from Blender Foundation (2008). CC BY 3.0.",
+     "source": "Blender Foundation · CC BY 3.0", "source_size": 93192761,
+     "url": "https://upload.wikimedia.org/wikipedia/commons/8/88/Big_Buck_Bunny_alt.webm"},
+    {"id": "sintel", "title": "Sintel", "type": "movie",
+     "description": "A fantasy adventure from Blender Foundation (2010), 4K. CC BY 3.0.",
+     "source": "Blender Foundation · CC BY 3.0", "source_size": 3498222237,
+     "url": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Sintel_movie_4K.webm"},
+    {"id": "caminandes-2", "title": "Gran Dillama", "type": "series", "series": "Caminandes", "season": 1, "episode": 2,
+     "description": "An animated adventure with Koro the llama (2013). CC BY-SA 3.0.",
+     "source": "Blender Foundation · CC BY-SA 3.0", "source_size": 68626328,
+     "url": "https://upload.wikimedia.org/wikipedia/commons/8/8b/Caminandes%2C_Gran_Dillama_-_Blender_Foundation.webm"},
+    {"id": "caminandes-3", "title": "Llamigos", "type": "series", "series": "Caminandes", "season": 1, "episode": 3,
+     "description": "Koro encounters Oti the penguin (2016). CC BY 3.0.",
+     "source": "Blender Foundation · CC BY 3.0", "source_size": 59968030,
+     "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm"},
+]
+DEFAULT_HOSTS = {"upload.wikimedia.org", "download.blender.org"}
+ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+EPISODE = re.compile(r"(?i)S(\d{1,2})[ ._-]*E(\d{1,3})")
+
+
+def _root():
+    root = Path(os.environ.get("MINKER_MOVIES_DIR", str(Path.home() / ".local/share/minker-movies"))).expanduser().resolve()
+    web = Path(__file__).resolve().parent
+    if root == web or web in root.parents or "httpdocs" in root.parts:
+        raise RuntimeError("Media directory must be outside the public web root")
+    root.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if not root.is_dir():
+        raise RuntimeError("Media directory unavailable")
+    return root
+
+
+def _limit():
+    try:
+        quota = int(os.environ.get("MINKER_MOVIES_QUOTA_GIB", "20"))
+    except ValueError:
+        quota = 20
+    return max(1, min(500, quota)) * GIB
+
+
+def _target(root, item_id, url):
+    return root / "saved" / (item_id + Path(urlsplit(url).path).suffix.lower())
+
+
+def _allowed_url(url):
+    parts = urlsplit(url)
+    hosts = DEFAULT_HOSTS | {h.strip().lower() for h in os.environ.get("MINKER_MOVIES_SOURCE_HOSTS", "").split(",") if h.strip()}
+    return (parts.scheme == "https" and parts.hostname in hosts and not parts.username
+            and not parts.password and parts.port in (None, 443) and not parts.fragment
+            and Path(parts.path).suffix.lower() in VIDEO_TYPES)
+
+
+def _catalog(root):
+    # Optional operator-managed catalog, not an HTTP endpoint. No user-provided URLs are fetched.
+    source_file = root / "catalog.json"
+    values = list(DEFAULT_CATALOG)
+    if source_file.is_file() and not source_file.is_symlink():
+        try:
+            extra = json.loads(source_file.read_text(encoding="utf-8"))
+            if isinstance(extra, list):
+                values += extra[:500]
+        except (OSError, ValueError):
+            pass
+    items = {}
+    for row in values:
+        try:
+            if not isinstance(row, dict) or not ID_PATTERN.fullmatch(row.get("id", "")) or row["id"] in items:
+                continue
+            if not _allowed_url(row.get("url", "")) or not isinstance(row.get("title"), str):
+                continue
+            item = {k: row[k] for k in ("id", "title", "type", "series", "season", "episode",
+                    "description", "source", "source_size", "url") if k in row}
+            item["type"] = "series" if item.get("type") == "series" else "movie"
+            item["path"] = _target(root, item["id"], item["url"])
+            items[item["id"]] = item
+        except (ValueError, TypeError, KeyError):
+            continue
+    return items
+
+
+def _safe_file(root, path):
+    try:
+        rel = path.relative_to(root)
+        if any(part.startswith(".") for part in rel.parts):
+            return False
+        if any((root.joinpath(*rel.parts[:i])).is_symlink() for i in range(1, len(rel.parts)+1)):
+            return False
+        return path.resolve().is_relative_to(root) and stat.S_ISREG(path.stat().st_mode)
+    except (OSError, ValueError):
+        return False
+
+
+def _library(root):
+    items = _catalog(root)
+    media_root = root / "library"
+    media_root.mkdir(mode=0o700, exist_ok=True)
+    if media_root.is_symlink():
+        raise RuntimeError("Unsafe library directory")
+    for path in media_root.rglob("*"):
+        if len(items) >= 3000:
+            break
+        if path.suffix.lower() not in VIDEO_TYPES or not _safe_file(root, path):
+            continue
+        relative = path.relative_to(media_root)
+        identifier = "local-" + hashlib.sha256(str(relative).encode()).hexdigest()[:32]
+        match = EPISODE.search(path.stem)
+        title = path.stem.replace("_", " ").replace(".", " ")
+        item = {"id": identifier, "title": title, "type": "series" if match else "movie", "path": path,
+                "source": "Your server library"}
+        if match:
+            item.update(series=relative.parts[0] if len(relative.parts) > 1 else title[:match.start()].strip(),
+                        season=int(match.group(1)), episode=int(match.group(2)))
+        items[identifier] = item
+    return items
+
+
+def _stored(root, item):
+    return _safe_file(root, item["path"])
+
+
+def _used(root):
+    total = 0
+    for folder in ("library", "saved"):
+        path = root / folder
+        if path.is_dir() and not path.is_symlink():
+            for f in path.rglob("*"):
+                if _safe_file(root, f):
+                    total += f.stat().st_size
+    return total
+
+
+def _public(root, item):
+    stored = _stored(root, item)
+    result = {k: v for k, v in item.items() if k not in {"path", "url"}}
+    result.update(stored=stored, downloadable=stored or bool(item.get("url")),
+                  size=item["path"].stat().st_size if stored else item.get("source_size"),
+                  managed=bool(item.get("url")))
+    return result
+
+
+def _remote(item):
+    # Fixed server-curated sources only. Never follow redirects.
+    if not _allowed_url(item["url"]):
+        raise RuntimeError("Source is not permitted")
+    r = requests.get(item["url"], stream=True, allow_redirects=False, timeout=(8, 25),
+                     headers={"Accept-Encoding": "identity", "User-Agent": "MinkerPage-Media/1.0 (https://minkerpage.ch)"})
+    try:
+        if r.status_code != 200:
+            raise RuntimeError("Source is temporarily unavailable")
+        length = int(r.headers.get("Content-Length", "0"))
+        content_type = r.headers.get("Content-Type", "").split(";")[0].lower()
+        if not 0 < length <= MAX_FILE or not (content_type.startswith("video/") or content_type == "application/octet-stream"):
+            raise RuntimeError("Source is not a supported video or exceeds the file limit")
+        return r, length
+    except Exception:
+        r.close()
+        raise
+
+
+def _status(root, job):
+    tmp = root / ".job.tmp"
+    tmp.write_text(json.dumps(job), encoding="utf-8")
+    os.replace(tmp, root / "job.json")
+
+
+def _read_job(root):
+    try:
+        job = json.loads((root / "job.json").read_text(encoding="utf-8"))
+        if job.get("status") == "downloading":
+            with (root / ".download.lock").open("a") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return [job]
+                # A server restart may terminate a worker. Never resume automatically.
+                job.update(status="error", error="Download interrupted; select Save again.")
+                _status(root, job)
+        return [job]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def _save(root, item, lock):
+    job = {"id": item["id"], "status": "downloading", "received": 0, "total": None}
+    target = item["path"]
+    partial = target.with_suffix(target.suffix + ".part")
+    try:
+        target.parent.mkdir(mode=0o700, exist_ok=True)
+        if target.parent.is_symlink() or target.is_symlink() or partial.is_symlink():
+            raise RuntimeError("Unsafe media storage")
+        if _stored(root, item):
+            job.update(status="complete")
+            return
+        # Old partial bytes from an interrupted manual request may be removed only on retry.
+        partial.unlink(missing_ok=True)
+        with _remote(item)[0] as remote:
+            length = int(remote.headers["Content-Length"])
+            job["total"] = length
+            if _used(root) + length > _limit() or shutil.disk_usage(root).free - length < 5 * GIB:
+                raise RuntimeError("Not enough storage (5 GB reserved for the server).")
+            _status(root, job)
+            last = time.monotonic()
+            started = last
+            with partial.open("xb") as out:
+                for chunk in remote.iter_content(256 * 1024):
+                    if not chunk:
+                        continue
+                    job["received"] += len(chunk)
+                    if job["received"] > length or time.monotonic() - started > 3600:
+                        raise RuntimeError("Download exceeded expected size or time limit")
+                    out.write(chunk)
+                    if time.monotonic() - last >= 1:
+                        _status(root, job)
+                        last = time.monotonic()
+            if job["received"] != length:
+                raise RuntimeError("Incomplete download")
+        os.replace(partial, target)
+        job.update(status="complete")
+    except (OSError, requests.RequestException, RuntimeError, ValueError) as exc:
+        if not partial.is_symlink():
+            partial.unlink(missing_ok=True)
+        job.update(status="error", error=str(exc) if isinstance(exc, RuntimeError) else "Download failed; please retry.")
+    finally:
+        try:
+            _status(root, job)
+        finally:
+            lock.close()
+
+
+def create_movies_blueprint(get_db_connection=None):
+    bp = Blueprint("private_movies", __name__, url_prefix=PREFIX)
+
+    def owner(token):
+        if not token or len(token) > 256:
+            abort(401)
+        if get_db_connection is None:
+            # Reuse the registered calendar identity handler in-process. This checks
+            # the real token and its expiry without any credentials in this module.
+            app = current_app._get_current_object()
+            identity_handler = app.view_functions.get("who_am_i")
+            if identity_handler is None:
+                abort(503, description="Authentication service unavailable")
+            with app.test_request_context("/api/auth/me", headers={"Authorization": "Bearer " + token}):
+                identity = app.make_response(identity_handler())
+                if identity.status_code == 401:
+                    abort(401)
+                if identity.status_code != 200:
+                    abort(503, description="Authentication service unavailable")
+                row = (identity.get_json() or {}).get("user")
+        else:
+            # Injectable connection for isolated unit tests.
+            conn = cursor = None
+            try:
+                conn = get_db_connection()
+                cursor = conn.cursor(dictionary=True)
+                cursor.execute("""SELECT u.user_id, u.username FROM auth_tokens t JOIN users u ON u.user_id=t.user_id
+                                  WHERE t.token=%s AND t.expires_at > UTC_TIMESTAMP() LIMIT 1""", (token,))
+                row = cursor.fetchone()
+            except Exception:
+                abort(503, description="Authentication service unavailable")
+            finally:
+                if cursor:
+                    cursor.close()
+                if conn:
+                    conn.close()
+        if not row:
+            abort(401)
+        if str(row["username"]).casefold() != "minkerpro99":
+            abort(403)
+        return row
+
+    def bearer():
+        header = request.headers.get("Authorization", "")
+        return header[7:].strip() if header.startswith("Bearer ") else None
+
+    def cookie_owner():
+        return owner(request.cookies.get(COOKIE))
+
+    def write_owner():
+        # Cookie-auth alone cannot trigger server-side downloads.
+        if not request.is_json:
+            abort(415)
+        return owner(bearer())
+
+    def find(root, item_id):
+        item = _library(root).get(item_id)
+        if not item:
+            abort(404)
+        return item
+
+    @bp.errorhandler(HTTPException)
+    def api_error(error):
+        message = {401: "Sign in to continue.", 403: "This library is restricted to MinkerPro99."}.get(error.code, error.description)
+        response = jsonify(error=message)
+        response.status_code = error.code
+        if request.path == PREFIX + "/session" and error.code in (401, 403):
+            response.delete_cookie(COOKIE, path=PREFIX, secure=True, httponly=True, samesite="Strict")
+        return response
+
+    @bp.after_request
+    def private(response):
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    @bp.route("/session", methods=["POST"])
+    def session():
+        token = bearer()
+        row = owner(token)
+        response = jsonify(ok=True, user={"username": row["username"]})
+        response.set_cookie(COOKIE, token, httponly=True, secure=True, samesite="Strict", path=PREFIX)
+        return response
+
+    @bp.route("/session", methods=["DELETE"])
+    def logout():
+        response = jsonify(ok=True)
+        response.delete_cookie(COOKIE, path=PREFIX, secure=True, httponly=True, samesite="Strict")
+        return response
+
+    @bp.route("/library")
+    def library():
+        cookie_owner()
+        try:
+            root = _root()
+            items = [_public(root, item) for item in _library(root).values()]
+            return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root))
+        except (OSError, RuntimeError):
+            abort(503, description="Private media storage is unavailable")
+
+    @bp.route("/items/<item_id>/save", methods=["POST"])
+    def save(item_id):
+        write_owner()
+        root = _root()
+        item = find(root, item_id)
+        if _stored(root, item):
+            return jsonify(ok=True, status="complete")
+        if not item.get("url"):
+            abort(404)
+        lock = (root / ".download.lock").open("a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            lock.close()
+            return jsonify(error="Another download is already running"), 409
+        try:
+            _status(root, {"id": item_id, "status": "downloading", "received": 0, "total": None})
+            threading.Thread(target=_save, args=(root, item, lock), daemon=True).start()
+        except Exception:
+            lock.close()
+            raise
+        return jsonify(ok=True, status="downloading"), 202
+
+    @bp.route("/items/<item_id>/saved", methods=["DELETE"])
+    def remove_saved(item_id):
+        write_owner()
+        root = _root()
+        item = find(root, item_id)
+        if not item.get("url") or not _stored(root, item):
+            abort(404)
+        with (root / ".download.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return jsonify(error="Wait for the active download to finish"), 409
+            item["path"].unlink()
+            try:
+                job = json.loads((root / "job.json").read_text(encoding="utf-8"))
+                if job.get("id") == item_id:
+                    (root / "job.json").unlink(missing_ok=True)
+            except (OSError, ValueError, AttributeError):
+                pass
+        return jsonify(ok=True)
+
+    @bp.route("/items/<item_id>/stream")
+    def stream(item_id):
+        cookie_owner()
+        root = _root()
+        item = find(root, item_id)
+        if not _stored(root, item):
+            abort(404)
+        path = item["path"]
+        return send_file(path, mimetype=VIDEO_TYPES[path.suffix.lower()], conditional=True, max_age=0)
+
+    @bp.route("/items/<item_id>/download")
+    def download(item_id):
+        cookie_owner()
+        root = _root()
+        item = find(root, item_id)
+        filename = (secure_filename(item["title"]) or item_id) + item["path"].suffix.lower()
+        if _stored(root, item):
+            return send_file(item["path"], as_attachment=True, download_name=filename, conditional=True, max_age=0)
+        if not item.get("url"):
+            abort(404)
+        # No file is saved to server disk for a direct-to-PC request.
+        # HEAD must not open the remote media or start a download.
+        if request.method == "HEAD":
+            return Response(status=204)
+        try:
+            remote, length = _remote(item)
+        except (requests.RequestException, RuntimeError, ValueError):
+            abort(502, description="Media source unavailable")
+        def chunks():
+            received = 0
+            try:
+                for chunk in remote.iter_content(256 * 1024):
+                    received += len(chunk)
+                    if received > length:
+                        raise RuntimeError("Source changed size")
+                    yield chunk
+            finally:
+                remote.close()
+        response = Response(stream_with_context(chunks()), mimetype="application/octet-stream",
+                            headers={"Content-Length": str(length), "Content-Disposition": f'attachment; filename="{filename}"'})
+        response.call_on_close(remote.close)
+        return response
+
+    return bp
