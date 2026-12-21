@@ -1,0 +1,32 @@
+import hashlib,json,os,subprocess,tempfile,time,pathlib,unittest,sys,threading
+from collections import namedtuple
+from unittest.mock import patch
+sys.path.insert(0,os.getcwd())
+import screenroom_helper as h
+class HelperTest(unittest.TestCase):
+ def setUp(self):
+  self.t=tempfile.TemporaryDirectory();r=pathlib.Path(self.t.name);self.media=r/'media';self.state=r/'state';self.staging=r/'staging'
+  for p in (self.media,self.state,self.staging,self.staging/'.screenroom-completed',self.media/'movies',self.media/'series'):p.mkdir()
+  with patch.object(h.Helper,'watch',return_value=None):self.helper=h.Helper(self.media,self.state,self.staging)
+  self.source=self.media/'movies'/'Test.mp4'
+  subprocess.run(['/usr/bin/ffmpeg','-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=size=320x180:rate=25','-t','3','-c:v','libx264','-qp','0','-pix_fmt','yuv420p',str(self.source)],check=True)
+ def tearDown(self):self.t.cleanup()
+ def test_compression(self):
+  id='local-'+hashlib.sha256(str(self.source.relative_to(self.media)).encode()).hexdigest()[:32];usage=namedtuple('Usage','total used free')(100*h.GIB,0,99*h.GIB)
+  with patch.object(h.shutil,'disk_usage',return_value=usage):
+   self.helper.start(id)
+   deadline=time.time()+30
+   while self.helper.status()['status'] in ('checking','encoding') and time.time()<deadline:time.sleep(.2)
+  job=self.helper.status();self.assertEqual(job['status'],'complete',job);self.assertTrue(self.source.exists());self.assertLess(job['after'],job['before'])
+  out=self.source.with_name('Test [HEVC].mkv');self.assertTrue(out.exists());self.assertEqual(self.helper.probe(out)['codec'],'hevc')
+ def test_tracked_import(self):
+  folder=self.staging/'Synthetic release';folder.mkdir();video=folder/'Synthetic.mp4';video.write_bytes(self.source.read_bytes());(folder/'evil.exe').write_text('not media');(folder/'sample.mp4').write_bytes(self.source.read_bytes());
+  key='SABnzbd_nzo_test';self.helper.track([key],'movie');marker=self.staging/'.screenroom-completed'/(key+'.json');marker.write_text(json.dumps({'ok':True,'folder':folder.name,'files':['Synthetic.mp4','evil.exe','sample.mp4']}));os.utime(marker,(time.time()-10,time.time()-10))
+  with patch.object(h.shutil,'which',return_value=None):self.helper.check_imports()
+  out=self.media/'movies'/'Synthetic release'/'Synthetic.mp4';self.assertTrue(out.exists());self.assertFalse(video.exists());self.assertTrue((folder/'evil.exe').exists());self.assertTrue((folder/'sample.mp4').exists());self.assertEqual(self.helper.import_status()[0]['status'],'imported')
+ def test_only_tracked(self):
+  folder=self.staging/'Untracked';folder.mkdir();v=folder/'video.mp4';v.write_bytes(self.source.read_bytes());m=self.staging/'.screenroom-completed'/'SABnzbd_nzo_untracked.json';m.write_text(json.dumps({'ok':True,'folder':folder.name}));os.utime(m,(time.time()-10,time.time()-10));self.helper.check_imports();self.assertTrue(v.exists())
+ def test_link_rejection(self):
+  folder=self.staging/'Bad';folder.mkdir();(folder/'video.mp4').symlink_to(self.source)
+  with self.assertRaises(h.Refused):self.helper.import_job({'ok':True,'folder':folder.name},'movie')
+if __name__=='__main__':unittest.main(verbosity=2)

@@ -91,3 +91,63 @@ NZBs, source credentials, or search cache belong in Git. The optional bridge
 uses the existing Flask and requests dependencies, with no new service or
 external access to SABnzbd. If an enqueue response is uncertain, inspect the
 queue instead of retrying automatically.
+
+## Optional media helper: auto-import and H.265
+
+The media helper runs as the existing unprivileged `minkerpro99` Linux user,
+with no network and a private mode-0600 Unix socket. It does not run inside the
+root web/API process. Only explicitly requested Usenet jobs may be tracked:
+if the helper is online, Screenroom selects `screenroom-complete.py` for that
+one SABnzbd job. The post-processing script records a success/failure marker
+in a separate hidden staging directory. The helper imports only recognized real
+video files from the tracked job when post-processing succeeded; scripts,
+archives, executables, symlinks and ambiguous series names are not imported.
+No search, download or compression is automatically triggered. Completed
+movies are published with a no-overwrite hard link and only then removed from
+staging, leaving no duplicate media data. Existing staged downloads are not
+automatically imported. Failed or ambiguous files are held and reported. If
+ClamAV is installed, a successful scan is required; files beyond its configured
+2,000 MiB limit or scans that fail are held. Without ClamAV, file-structure
+checking is not malware scanning and cannot imply that a video is safe.
+
+Install on the server only after reviewing the unit and scripts. Host `ffmpeg`
+and `ffprobe` are required. Do not grant the API or helper access to Docker's
+socket. The existing read-only MinkerPage bind mount remains unchanged.
+
+```bash
+mkdir -p -m 700 "$HOME/.local/share/screenroom-helper" \
+  "$HOME/.local/share/screenroom-usenet/downloads/.screenroom-completed" \
+  "$HOME/.local/share/screenroom-usenet/config/scripts"
+BASE=/var/www/vhosts/minkerpage.ch/httpdocs
+sudo install -m 0644 "$BASE/screenroom_helper.py" /usr/local/lib/screenroom_helper.py
+sudo install -m 0644 "$BASE/screenroom-helper.service" /etc/systemd/system/screenroom-helper.service
+sudo install -o "$(id -u)" -g "$(id -g)" -m 0755 "$BASE/screenroom-complete.py" "$HOME/.local/share/screenroom-usenet/config/scripts/screenroom-complete.py"
+sudo systemctl daemon-reload
+sudo systemctl enable --now screenroom-helper.service
+sudo systemctl status screenroom-helper.service --no-pager
+```
+
+In SABnzbd Settings → Folders, set **Scripts Folder** to `/config/scripts`.
+Do not set any default/category script or RSS feed. Screenroom sets the marker
+script only for a job the owner confirms while the helper is ready. If auto-import
+is not ready the download either stays in staging or displays an error before
+submission. No public port is added. Remove the local service/marker script to
+disable the helper without removing media or the existing private library.
+
+The explicit **Compress to H.265** action accepts only an approved video already
+in the shared library. It uses software x265, one CPU-limited background job at a
+time (1080p or smaller, SDR, 8-bit). Audio/subtitle tracks are copied, duration and
+codec are validated before a smaller `[HEVC].mkv` is published. Originals are always
+kept; no batch job, automatic replacement or deletion. Check compressed playback
+in Jellyfin before removing the original yourself. Unsupported files or outputs
+that are not smaller are held back. Encoding is capped at eight hours and stops
+if the free-disk reserve is reached. It does not resume after restart.
+
+Usenet search posters use metadata from Wikimedia Commons and TVmaze with source
+links and only attach when the release title/year matches. No raw Usenet URLs,
+keys or release details are sent to metadata providers. Unmatched records have a
+placeholder. Optional, non-commercial TMDB metadata is supported when the API
+operator supplies their own API Read Access Token in the private media-root
+`tmdb-token.txt` (0600, API user ownership). TMDB artwork is credited and the
+approved TMDB logo and non-endorsement notice appear when TMDB is used. No key
+is sent to the browser or committed to Git.

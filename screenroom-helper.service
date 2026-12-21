@@ -1,0 +1,34 @@
+[Unit]
+Description=Screenroom private media helper
+After=local-fs.target
+
+[Service]
+Type=simple
+User=minkerpro99
+Group=minkerpro99
+ExecStart=/usr/bin/python3 /usr/local/lib/screenroom_helper.py --media /home/minkerpro99/.local/share/screenroom-jellyfin/media --state /home/minkerpro99/.local/share/screenroom-helper --staging /home/minkerpro99/.local/share/screenroom-usenet/downloads
+Restart=on-failure
+RestartSec=5
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=100%
+MemoryMax=1800M
+TasksMax=80
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/minkerpro99/.local/share/screenroom-jellyfin/media /home/minkerpro99/.local/share/screenroom-usenet/downloads /home/minkerpro99/.local/share/screenroom-helper
+InaccessiblePaths=-/home/minkerpro99/.ssh -/home/minkerpro99/.local/share/screenroom-usenet/config
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

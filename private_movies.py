@@ -17,6 +17,7 @@ import requests
 import movies_archive
 import movies_discovery
 import movies_usenet
+import movies_helper_client
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import HTTPException
@@ -445,6 +446,30 @@ def create_movies_blueprint(get_db_connection=None):
         except (requests.RequestException,RuntimeError,ValueError,TypeError):
             abort(503,description="Discovery catalog temporarily unavailable")
 
+    @bp.route("/helper/status")
+    def helper_status():
+        cookie_owner()
+        try:
+            return jsonify(available=True, **movies_helper_client.request("GET", "/status"))
+        except (movies_helper_client.HelperUnavailable, movies_helper_client.HelperRejected):
+            return jsonify(available=False, job=None)
+
+    @bp.route("/helper/compress", methods=["POST"])
+    def helper_compress():
+        write_owner()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or payload.get("confirm") is not True:
+            abort(400, description="Explicit compression confirmation is required")
+        item_id=payload.get("id")
+        if not isinstance(item_id,str) or not re.fullmatch(r"local-[0-9a-f]{32}",item_id):
+            abort(400, description="Choose a video from the shared server library")
+        item=find(_root(),item_id)
+        if not _stored(_root(),item):abort(404)
+        try:
+            return jsonify(movies_helper_client.request("POST", "/compress", {"id":item_id,"confirm":True})),202
+        except (movies_helper_client.HelperUnavailable, movies_helper_client.HelperRejected) as exc:
+            abort(503, description=str(exc))
+
     @bp.route("/usenet/search", methods=["POST"])
     def usenet_search():
         write_owner()
@@ -457,6 +482,16 @@ def create_movies_blueprint(get_db_connection=None):
             abort(503, description=str(exc))
         except (OSError, RuntimeError, ValueError, TypeError):
             abort(503, description="Usenet search unavailable")
+
+    @bp.route("/usenet/artwork", methods=["POST"])
+    def usenet_artwork():
+        write_owner()
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict):abort(400)
+        try:
+            return jsonify(movies_usenet.artwork(_root(),payload.get("q"),payload.get("type"),payload.get("ids")))
+        except (movies_usenet.BridgeError,OSError,RuntimeError,ValueError,TypeError):
+            return jsonify(artwork={},tmdb=False)
 
     @bp.route("/usenet/queue")
     def usenet_queue():

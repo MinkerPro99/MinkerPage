@@ -22,6 +22,8 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 import requests
+import movies_helper_client
+import movies_posters
 
 SAB = 'http://127.0.0.1:18080/api'
 GIB = 1024 ** 3
@@ -123,7 +125,11 @@ def db(root):
     finally:
         os.close(fd)
     conn = sqlite3.connect(path, timeout=5)
-    conn.execute('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, size INTEGER NOT NULL, expires INTEGER NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS results (id TEXT PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, size INTEGER NOT NULL, expires INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT \"movie\")')
+    if 'kind' not in [col[1] for col in conn.execute('PRAGMA table_info(results)')]:
+        try:conn.execute('ALTER TABLE results ADD COLUMN kind TEXT NOT NULL DEFAULT \"movie\"')
+        except sqlite3.OperationalError:
+            if 'kind' not in [col[1] for col in conn.execute('PRAGMA table_info(results)')]:raise
     return conn
 
 
@@ -150,10 +156,29 @@ def search(root, query, kind):
             if not title or not 0 < size <= MAX_QUEUE_SIZE:
                 continue
             token = secrets.token_hex(20)
-            conn.execute('INSERT INTO results VALUES (?,?,?,?,?)', (token, item['url'], title, size, now + 600))
-            items.append({'id': token, 'title': title, 'size': size, 'age': str(item.get('age') or '')[:25], 'category': str(item.get('category') or '')[:100]})
+            item_kind='series' if kind=='series' or str(item.get('category','')).lower().startswith(('tv','series')) else 'movie'
+            conn.execute('INSERT INTO results (id,url,title,size,expires,kind) VALUES (?,?,?,?,?,?)', (token, item['url'], title, size, now + 600,item_kind))
+            items.append({'id': token, 'title': title, 'size': size, 'age': str(item.get('age') or '')[:25], 'category': str(item.get('category') or '')[:100], 'type':item_kind})
         conn.execute('DELETE FROM results WHERE id IN (SELECT id FROM results ORDER BY expires DESC LIMIT -1 OFFSET 500)')
     return {'items': items, 'limited': len(items) < len(result['results']), 'maxSize': MAX_QUEUE_SIZE}
+
+
+def artwork(root, query, kind, ids):
+    if not isinstance(query,str) or not 2<=len(query.strip())<=100 or kind not in ('all','movie','series') or not isinstance(ids,list) or len(ids)>100:
+        raise BridgeError('Invalid poster request.')
+    ids=list(dict.fromkeys(i for i in ids if isinstance(i,str) and TOKEN.fullmatch(i)))
+    if not ids:return {'artwork':{},'tmdb':False}
+    placeholder=','.join('?' for _ in ids)
+    with closing(db(root)) as conn:
+        rows=conn.execute(f'SELECT id,title,kind FROM results WHERE id IN ({placeholder}) AND expires>=?',(*ids,int(time.time()))).fetchall()
+    if not rows:return {'artwork':{},'tmdb':False}
+    key=movies_posters.token(root)
+    candidates=movies_posters.public_candidates(query,kind,key)
+    artwork={}
+    for id,title,item_kind in rows:
+        found=movies_posters.choose(candidates,title,item_kind)
+        if found:artwork[id]=found
+    return {'artwork':artwork,'tmdb':any(v['source']=='TMDB' for v in artwork.values())}
 
 
 def fetch_nzb(url, hosts):
@@ -202,25 +227,39 @@ def enqueue(root, token):
         except BlockingIOError:
             raise BridgeError('A download selection is already being processed.') from None
         with closing(db(root)) as conn, conn:
-            row = conn.execute('SELECT url,title,size FROM results WHERE id=? AND expires>=?', (token, int(time.time()))).fetchone()
+            row = conn.execute('SELECT url,title,size,kind FROM results WHERE id=? AND expires>=?', (token, int(time.time()))).fetchone()
             if not row:
                 raise BridgeError('This search result expired or was already submitted. Search again.')
-            url, title, size = row
+            url, title, size, kind = row
             if not 0 < size <= MAX_QUEUE_SIZE or shutil.disk_usage(root).free < 2 * size + 15 * GIB:
                 raise BridgeError('Not enough free server space for download and unpacking.')
             queue = sab(key, 'queue').get('queue')
             if not isinstance(queue, dict) or not isinstance(queue.get('slots'), list) or queue['slots']:
                 raise BridgeError('Finish the existing SABnzbd queue first.')
+            auto=False
+            try:
+                helper=movies_helper_client.request('GET','/status')
+                auto=helper.get('autoImport') is True
+            except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
+            script='None'
+            if auto:
+                scripts=sab(key,'get_scripts').get('scripts',[])
+                if 'screenroom-complete.py' not in scripts:raise BridgeError('Auto-import is not ready. Set the SABnzbd Scripts Folder to /config/scripts.')
+                script='screenroom-complete.py'
             # Consume before transfer. An uncertain upstream response must never auto-retry.
             conn.execute('DELETE FROM results WHERE id=?', (token,))
         data, actual = fetch_nzb(url, hosts)
         if shutil.disk_usage(root).free < 2 * actual + 15 * GIB:
             raise BridgeError('Not enough free server space for the selected NZB.')
         job_name = re.sub(r'[^A-Za-z0-9 ._()-]', '_', title).strip(' .')[:150] or 'Screenroom download'
-        result = sab(key, 'addfile', {'cat': '*', 'script': 'None', 'priority': 0, 'pp': 2, 'nzbname': job_name}, nzb=data)
+        result = sab(key, 'addfile', {'cat': '*', 'script': script, 'priority': 0, 'pp': 2, 'nzbname': job_name}, nzb=data)
         if result.get('status') is not True or not result.get('nzo_ids'):
             raise BridgeError('The download was not confirmed. Check SABnzbd before submitting again.')
-    return {'ok': True, 'title': title}
+        if auto:
+            try:
+                movies_helper_client.request('POST','/track',{'ids':result['nzo_ids'],'kind':kind,'confirm':True})
+            except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):auto=False
+    return {'ok': True, 'title': title,'autoImport':auto}
 
 
 def queue_status(root):

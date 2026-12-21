@@ -21,7 +21,7 @@
 <div class="store"><strong>Server storage</strong><span id="storage">Unavailable</span></div>
 <nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="discover" aria-pressed="true">Discover</button><button type="button" data-view="archive" aria-pressed="false">Free archive</button><button type="button" data-view="starter" aria-pressed="false">Starter library</button><button type="button" data-view="stored" aria-pressed="false">On server</button><button type="button" data-view="usenet" aria-pressed="false">Usenet</button></nav>
 <div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
-<section id="usenet-panel" class="jobs" hidden><h2>Manual downloads</h2><p class="sub">Search an approved source, then confirm a specific result. Downloads stay in staging until you approve and scan the video. Nothing is downloaded automatically.</p><div class="actions"><button id="usenet-check" type="button">Check download queue</button></div><p id="usenet-state" role="status" class="status"></p></section>
+<section id="usenet-panel" class="jobs" hidden><h2>Manual downloads</h2><p class="sub">Search an approved source, then confirm a specific result. Completed, validated videos appear in your shared library when auto-import is enabled. Nothing is downloaded without your click.</p><div class="actions"><button id="usenet-check" type="button">Check download queue</button></div><p id="usenet-state" role="status" class="status"></p><div id="tmdb-credit" class="credit" hidden><p>Artwork credits</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer"><img width="70" id="tmdb-logo" loading="lazy" referrerpolicy="no-referrer" data-src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg" alt="TMDB"></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><a href="https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg" target="_blank" rel="noopener noreferrer">Logo: Travis Bell, CC BY-SA 4.0</a></div></section><section id="helper-panel" class="jobs" hidden><h2>Library processing</h2><p id="helper-status" role="status" class="status">Checking the media helper…</p><div id="helper-results"></div></section>
 <p id="gallery-meta" class="gallery-meta" role="status"></p>
 <p id="status" class="status" role="status"></p>
 <section id="player" class="player" hidden><div class="bar"><h2 id="playing"></h2><button type="button" id="close-player">Close player</button></div><video id="video" controls playsinline preload="metadata"></video></section>
@@ -34,6 +34,7 @@ const $=sel=>document.querySelector(sel);
 const base='/api/movies';
 let items=[],jobs=[],token='',timer=0,generation=0,refreshSeq=0,playingId='',pending=new Set(),signedIn=false;
 let view='discover',archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
+let helperTimer=0,helperAvail=false,helperData=null,helperSignature='',helperGeneration=0;
 let usenetItems=[],usenetNote='Enter a title and click Search.',usenetBusy=false,usenetSeq=0;
 const detailsCache=new Map(),detailNodes=new Map(),detailQueue=new Set(),detailFlight=new Map();
 let detailObserver;
@@ -51,7 +52,7 @@ async function json(path,options={}){
 }
 function closePlayer(){const v=$('#video');playingId='';v.pause();v.removeAttribute('src');v.load();$('#player').hidden=true;}
 function showSignIn(message=''){
- stopDetails();detailsCache.clear();signedIn=false;usenetItems=[];usenetSeq++;usenetBusy=false;usenetNote='Enter a title and click Search.';token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
+ stopDetails();detailsCache.clear();signedIn=false;clearTimeout(helperTimer);helperGeneration++;helperAvail=false;helperData=null;usenetItems=[];usenetSeq++;usenetBusy=false;usenetNote='Enter a title and click Search.';token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
  $('#auth').elements.password.value='';note($('#auth-status'),message,Boolean(message));
 }
 function showLibrary(){
@@ -143,7 +144,11 @@ function listUsenet(){
  $('#refresh').disabled=usenetBusy;
  for(const result of usenetItems){
   const card=el('article','','card'),body=el('div','','content'),actions=el('div','','actions');
-  body.append(el('h3',result.title),el('p',[result.category,bytes(result.size),result.age].filter(Boolean).join(' · ')),el('p','Verify the source and contents before downloading. Runtime and resolution may be unknown.'),actions);
+  card.append(artFor({...result,thumbnail:result.poster?.thumbnail,type:result.type||'movie'}));
+  const resolution=(result.title.match(/\b(?:2160p|1080p|720p|480p|4K|UHD)\b/i)||[])[0];
+  body.append(el('h3',result.title),el('p',[resolution?'Labeled '+resolution:null,result.category,bytes(result.size),result.age].filter(Boolean).join(' · ')));
+  if(result.poster){const credit=el('p',result.poster.title+(result.poster.year?' ('+result.poster.year+')':'')+' · ');const u=httpsUrl(result.poster.source_link);if(u){const a=el('a',result.poster.source||'Artwork source');a.href=u;a.target='_blank';a.rel='noopener noreferrer';credit.append(a);}else credit.append(document.createTextNode(result.poster.source||'Artwork'));body.append(credit);if(result.poster.duration)body.append(el('p','Catalog runtime: '+durationText(result.poster.duration)));}
+  body.append(el('p','Verify the source and contents before downloading.'),actions);
   const b=button(result.queued?'Queued':'Download to server',()=>queueUsenet(result),true);b.disabled=usenetBusy||result.queued||!token;actions.append(b);card.append(body);wrap.append(card);
  }
 }
@@ -154,9 +159,46 @@ async function searchUsenet(){
  try{
   const data=await json(base+'/usenet/search',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({q,type:$('#type').value||'all'})});
   if(seq!==usenetSeq||view!=='usenet')return;
-  usenetItems=Array.isArray(data.items)?data.items:[];usenetNote=usenetItems.length+' eligible results'+(data.limited?' · other results excluded by safety or size limits':'')+'. Select only a permitted download.';
+  usenetItems=Array.isArray(data.items)?data.items:[];$('#tmdb-credit').hidden=true;loadPosters(q,$('#type').value||'all',seq);usenetNote=usenetItems.length+' eligible results'+(data.limited?' · other results excluded by safety or size limits':'')+'. Select only a permitted download.';
  }catch(e){if(seq!==usenetSeq)return;if(e.status===401||e.status===403){showSignIn(e.message);return;}usenetNote=e.message;}
  finally{if(seq===usenetSeq){usenetBusy=false;if(view==='usenet')listUsenet();}}
+}
+async function loadPosters(q,type,seq){
+ if(!usenetItems.length)return;
+ try{
+  const data=await json(base+'/usenet/artwork',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({q,type,ids:usenetItems.map(i=>i.id)})});
+  if(seq!==usenetSeq||view!=='usenet'||!signedIn)return;
+  for(const item of usenetItems){const poster=data.artwork?.[item.id];if(poster&&typeof poster==='object')item.poster=poster;}
+  $('#tmdb-credit').hidden=!data.tmdb;if(data.tmdb)$('#tmdb-logo').src=$('#tmdb-logo').dataset.src;listUsenet();
+ }catch{}
+}
+function renderHelper(){
+ const panel=$('#helper-panel');panel.hidden=!signedIn||!['stored','usenet'].includes(view);if(panel.hidden)return;
+ const target=$('#helper-results');target.replaceChildren();
+ if(!helperAvail){note($('#helper-status'),'Media helper not activated. Manual transfers still work.');return;}
+ const job=helperData?.job;note($('#helper-status'),(helperData?.autoImport?'Auto-import active for manually requested downloads. ':'')+(job?job.title+' · '+job.status+(job.status==='encoding'?' '+job.progress+'%':'')+(job.message?' · '+job.message:'')+(job.status==='complete'?' · '+bytes(job.before)+' → '+bytes(job.after)+'; original retained.':''):'Compression ready.'));
+ for(const item of (Array.isArray(helperData?.imports)?helperData.imports:[]).slice(0,8)){
+  const row=el('div','','actions');row.append(el('p',item.output?item.output+' · '+item.status:item.status+' · '+(item.message||'')));
+  for(const id of Array.isArray(item.libraryIds)?item.libraryIds:[]){const file=items.find(x=>x.id===id&&x.stored);if(file)row.append(button('Watch '+file.title,()=>play(file),true));}
+  target.append(row);
+ }
+}
+async function checkHelper(){
+ clearTimeout(helperTimer);if(!signedIn||!['stored','usenet'].includes(view))return;
+ const seq=++helperGeneration;
+ try{
+  const data=await json(base+'/helper/status');if(seq!==helperGeneration||!signedIn||!['stored','usenet'].includes(view))return;
+  const before=helperAvail;helperAvail=Boolean(data.available);helperData=data;
+  const signature=JSON.stringify([data.job?.status,data.job?.id,data.imports?.map(i=>[i.status,i.output,i.libraryIds])]);
+  const changed=signature!==helperSignature;helperSignature=signature;renderHelper();
+  if(changed||before!==helperAvail){await refresh();renderHelper();}
+ }catch(e){if(seq===helperGeneration){helperAvail=false;renderHelper();}}
+ finally{if(seq===helperGeneration&&signedIn&&['stored','usenet'].includes(view))helperTimer=setTimeout(checkHelper,5000);}
+}
+async function compressVideo(item){
+ if(!token||!helperAvail||!item.stored||!confirm('Compress '+item.title+' to H.265? This may take hours. The original will be kept.'))return;
+ try{const data=await json(base+'/helper/compress',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({id:item.id,confirm:true})});helperData={...helperData,job:data.job};renderHelper();list();checkHelper();}
+ catch(e){note($('#status'),e.message,true);}
 }
 async function queueUsenet(result){
  if(!signedIn||view!=='usenet'||usenetBusy||result.queued||!token)return;
@@ -165,7 +207,7 @@ async function queueUsenet(result){
  try{
   const data=await json(base+'/usenet/download',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({id:result.id,confirm:true})});
   if(seq!==usenetSeq||view!=='usenet')return;
-  if(!data.ok)throw new Error('Download not confirmed. Check the queue before retrying.');result.queued=true;usenetNote='Download queued. Check its progress below.';checkUsenetQueue();
+  if(!data.ok)throw new Error('Download not confirmed. Check the queue before retrying.');result.queued=true;usenetNote=data.autoImport?'Download queued. Validated video files will appear in the library automatically.':'Download queued in staging. The automatic import helper is not active.';checkUsenetQueue();checkHelper();
  }catch(e){if(seq!==usenetSeq)return;if(e.status===401||e.status===403){showSignIn(e.message);return;}usenetNote=e.message+' Check the queue before retrying.';}
  finally{if(seq===usenetSeq){usenetBusy=false;if(view==='usenet')listUsenet();}}
 }
@@ -237,6 +279,7 @@ function list(){
    if(i.stored)actions.append(button('Watch',()=>play(i),true));
    if(i.downloadable||i.stored){const a=el('a','Download to PC','button');a.href=endpoint(i,'download');a.target='_blank';a.rel='noopener noreferrer';actions.append(a);}
    if(!i.stored&&i.downloadable){const b=button(busy?'Saving…':'Save on server',()=>save(i),true);b.disabled=busy||!token;actions.append(b);}
+   if(i.stored&&helperAvail&&token&&/^local-[0-9a-f]{32}$/.test(i.id)&&!i.title.includes('[HEVC]')){const c=button('Compress to H.265',()=>compressVideo(i));c.disabled=['checking','encoding'].includes(helperData?.job?.status);actions.append(c);}
    if(i.stored&&i.managed&&token)actions.append(button('Remove server copy',()=>removeSaved(i)));
    if(!actions.children.length)actions.append(el('p','No media file available.'));
   };
@@ -271,7 +314,7 @@ async function refresh(){
   items=Array.isArray(d.items)?d.items:[];jobs=Array.isArray(d.jobs)?d.jobs:[];
   if(playingId&&!items.some(i=>String(i.id)===playingId&&i.stored))closePlayer();
   $('#storage').textContent=d.storage?bytes(d.storage.used)+' / '+bytes(d.storage.limit):'Unavailable';
-  showLibrary();list();showJobs();schedule();if(catalogView()&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
+  showLibrary();list();showJobs();renderHelper();schedule();if(catalogView()&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
  }catch(e){
   if(id!==generation||seq!==refreshSeq)return false;
   if(e.status===401||e.status===403){showSignIn('Sign in to access the private library.');return false;}
@@ -348,9 +391,10 @@ async function loadArchive(page=1){
  }
 }
 function changeView(v){
- view=v;usenetSeq++;usenetBusy=false;$('#usenet-panel').hidden=v!=='usenet';$('#refresh').textContent=v==='usenet'?'Search':'Refresh';$('#refresh').disabled=false;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
+ const previousView=view;if(v==='stored'&&previousView==='usenet'){$('#search').value='';$('#type').value='';}
+ view=v;clearTimeout(helperTimer);helperGeneration++;usenetSeq++;usenetBusy=false;$('#usenet-panel').hidden=v!=='usenet';$('#refresh').textContent=v==='usenet'?'Search':'Refresh';$('#refresh').disabled=false;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===v));
- if(v==='usenet'){usenetItems=[];usenetNote='Enter a title and click Search.';listUsenet();checkUsenetQueue();}else if(catalogView())loadArchive();else list();
+ if(v==='usenet'){usenetItems=[];$('#tmdb-credit').hidden=true;usenetNote='Enter a title and click Search.';listUsenet();checkUsenetQueue();}else if(catalogView())loadArchive();else list();renderHelper();if(['stored','usenet'].includes(v))checkHelper();
 }
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>changeView(b.dataset.view);
 $('#previous').onclick=()=>loadArchive(archivePage-1);

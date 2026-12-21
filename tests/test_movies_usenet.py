@@ -47,6 +47,28 @@ class Tests(unittest.TestCase):
             self.assertEqual(self.calls[-1][1]['script'],'None')
             self.assertEqual(self.client.post('/api/movies/usenet/download',json={'id':token,'confirm':True},headers=self.headers).status_code,503)
             self.assertEqual(sum(c[0]=='addfile' for c in self.calls),1)
+    def test_auto_import_is_only_tracked_after_confirmed_download(self):
+        def fake_sab(key,mode,fields=None,nzb=None):
+            if mode=='get_scripts':return {'scripts':['None','screenroom-complete.py']}
+            return self.fake(key,mode,fields,nzb)
+        bridge_calls=[]
+        def helper(method,route,data=None):
+            bridge_calls.append((method,route,data))
+            if route=='/status':return {'autoImport':True}
+            if route=='/track':return {'tracked':True}
+            raise AssertionError(route)
+        with patch.object(u,'sab',side_effect=fake_sab),patch.object(u,'fetch_nzb',return_value=(b'fake',1000000)),patch.object(u.movies_helper_client,'request',side_effect=helper),patch.object(u.shutil,'disk_usage',return_value=namedtuple('Usage','total used free')(100*u.GIB,0,99*u.GIB)):
+            r=self.client.post('/api/movies/usenet/search',json={'q':'open sample','type':'movie'},headers=self.headers)
+            id=r.json['items'][0]['id'];self.assertEqual(bridge_calls,[])
+            r=self.client.post('/api/movies/usenet/download',json={'id':id,'confirm':True},headers=self.headers)
+            self.assertEqual(r.status_code,200,r.data);self.assertTrue(r.json['autoImport']);self.assertEqual(self.calls[-1][1]['script'],'screenroom-complete.py');self.assertEqual(bridge_calls[-1][1],'/track')
+            self.assertEqual(bridge_calls[-1][2]['kind'],'movie')
+    def test_helper_and_artwork_protected(self):
+        self.assertEqual(self.client.get('/api/movies/helper/status').status_code,401)
+        self.assertEqual(self.client.post('/api/movies/helper/compress',json={'confirm':True,'id':'local-'+'a'*32}).status_code,401)
+        self.assertEqual(self.client.post('/api/movies/usenet/artwork',json={'q':'test','type':'all','ids':[]}).status_code,401)
+        self.assertEqual(self.client.post('/api/movies/helper/compress',json={'id':'local-'+'a'*32},headers=self.headers).status_code,400)
+
     def test_unconfigured(self):
         (self.root/'usenet-settings.json').unlink()
         with patch.object(u,'sab') as sab:
