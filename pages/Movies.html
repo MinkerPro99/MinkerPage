@@ -24,9 +24,9 @@ button,a.button{border-radius:.6rem;min-height:39px;font-size:.87rem;padding:.47
 @media(max-width:560px){.workspace-heading{padding:1.25rem 0 .6rem;align-items:start;flex-direction:column;gap:.45rem}.header-meta{justify-content:flex-start;gap:.65rem}.gallery-nav{margin:.2rem 0;gap:1.3rem}.filters{grid-template-columns:minmax(0,1fr) auto;gap:.45rem;margin:.65rem 0 1rem}.filters select{grid-row:2;grid-column:1/-1;height:38px;font-size:.83rem}.filters #refresh{grid-row:1;grid-column:2;min-width:80px}.filters input{grid-row:1;grid-column:1;height:44px}.release-list{grid-template-columns:minmax(0,1fr)}.release-card .art{width:68px;min-width:68px}.release-card .content{padding:.65rem}.release-card h3{font-size:.89rem}.release-card .actions .credit{margin-left:0}.browse:not(.release-list){grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:.55rem}.card .content{padding:.65rem}.card .actions button,.card .actions a{font-size:.73rem;padding:.35rem .45rem}.download-tray,.helper-panel,.jobs{padding:.7rem .8rem}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-.quality-option{display:flex;align-items:center;gap:.65rem;margin:.4rem 0 1.15rem;font-weight:650;font-size:.86rem;color:var(--text)}.quality-option input{appearance:auto;accent-color:var(--accent);min-height:0;width:17px;height:17px;margin:0}.quality-option span{color:var(--sub);font-weight:400;font-size:.74rem}
+
 .cinema-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:1.1rem 1rem;align-items:stretch}.cinema-grid .card{border:0;background:#161820;box-shadow:0 12px 32px #0004;border-radius:.8rem;transition:transform .18s,box-shadow .18s}.cinema-grid .card:hover{transform:translateY(-3px);box-shadow:0 10px 34px #0009}.cinema-grid .art{aspect-ratio:2/3;min-height:0;padding:.7rem;background:radial-gradient(ellipse at 30% 10%,#5b567b 0,#25243c 46%,#101018 100%);align-items:center;justify-content:center}.cinema-grid .art[data-type=series]{background:radial-gradient(ellipse at 30% 10%,#42636d,#222d40 55%,#101018)}.cinema-grid .art::after{content:'';position:absolute;inset:auto 0 0;height:35%;background:linear-gradient(transparent,#0a0b11b0);z-index:-1}.cinema-grid .art .badge{position:absolute;bottom:.65rem;right:.65rem;text-transform:uppercase;font-size:.65rem;letter-spacing:.055em;background:#101018bd;border:1px solid #ffffff21}.cinema-grid .art svg{width:3.6rem;height:3.6rem;opacity:.42}.cinema-grid .card .content{padding:.85rem .85rem 1rem;gap:.42rem}.cinema-grid .card h3{font-size:.96rem;letter-spacing:-.025em}.cinema-grid .card .format{display:inline-flex;align-self:flex-start;border-radius:.35rem;border:1px solid #ffffff20;padding:.22rem .4rem;font-size:.69rem;color:#d5d6e0}.cinema-grid .card .actions{padding-top:.4rem;gap:.4rem}.cinema-grid .card .actions .primary{width:100%;background:#f0eef6!important;color:#15151e!important}.cinema-grid .card .actions a,.cinema-grid .card .actions button{min-height:35px}.cinema-grid .card select{width:100%;height:34px;min-height:34px;font-size:.75rem}.cinema-grid .card .credit{font-size:.68rem}.card-options{width:100%;color:var(--sub);font-size:.77rem}.card-options summary{cursor:pointer;padding:.35rem 0;text-align:center;font-weight:650}.card-options .option-actions{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.35rem}.cinema-grid .art[data-artwork=frame] img{object-position:center;filter:brightness(.86)}.cinema-grid .card .credit a{color:#aaa7ba}.gallery-nav [data-view=usenet]{margin-left:auto;font-weight:520;font-size:.78rem}
-@media(max-width:560px){.cinema-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}.cinema-grid .card .content{padding:.65rem;gap:.38rem}.cinema-grid .card h3{font-size:.83rem}.cinema-grid .card .actions button,.cinema-grid .card .actions a{font-size:.68rem;min-height:36px}.cinema-grid .card .format{font-size:.65rem}.gallery-nav{gap:1rem}.quality-option{margin:.2rem 0 .75rem;flex-wrap:wrap}.quality-option span{margin-left:.2rem}}
+@media(max-width:560px){.cinema-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}.cinema-grid .card .content{padding:.65rem;gap:.38rem}.cinema-grid .card h3{font-size:.83rem}.cinema-grid .card .actions button,.cinema-grid .card .actions a{font-size:.68rem;min-height:36px}.cinema-grid .card .format{font-size:.65rem}.gallery-nav{gap:1rem}}
 
 
 .cinema-grid{gap:.9rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr))}
@@ -60,7 +60,7 @@ button,a.button{border-radius:.6rem;min-height:39px;font-size:.87rem;padding:.47
 <p id="loading" class="status" role="status">Checking your session…</p>
 <section id="app" hidden><div class="workspace-heading"><h1 id="view-title">Movies &amp; series</h1><div class="header-meta"><span id="helper-state" class="helper-state" hidden></span><span id="storage" class="library-size"></span></div></div>
 <nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="stored" aria-pressed="true">On server</button><button type="button" data-view="discover" aria-pressed="false">Discover</button><button type="button" data-view="usenet" aria-pressed="false" aria-label="Usenet">Usenet</button></nav>
-<div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div><label class="quality-option" id="quality-control" hidden><input type="checkbox" id="quality-1080"> Full HD or higher <span>Verified pixels only</span></label>
+<div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
 <section id="download-tray" class="download-tray" aria-label="Download status" hidden><div class="tray-heading"><h2>Downloads <span class="queue-count" id="queue-count"></span></h2><span id="queue-speed" class="muted"></span></div><div id="queue-list"></div><p id="queue-health" class="status" role="status"></p></section><section id="usenet-panel" class="credits-panel" hidden><div id="tmdb-credit" class="credit" hidden><p>Artwork credits</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer"><img width="70" id="tmdb-logo" loading="lazy" referrerpolicy="no-referrer" data-src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg" alt="TMDB"></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><a href="https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg" target="_blank" rel="noopener noreferrer">Logo: Travis Bell, CC BY-SA 4.0</a></div></section><section id="helper-panel" class="helper-panel" hidden><div class="tray-heading"><h2>Library activity</h2><button class="ghost compact" id="dismiss-helper" type="button">Dismiss</button></div><p id="helper-status" role="status" class="status"></p><div id="helper-results"></div></section>
 <p id="gallery-meta" class="gallery-meta" role="status"></p>
 <p id="status" class="status" role="status"></p>
@@ -162,7 +162,7 @@ function stopDetails(){
 function pumpDetails(){
  while(signedIn&&['archive','stored','discover'].includes(view)&&detailFlight.size<2&&detailQueue.size){
   const id=detailQueue.values().next().value;detailQueue.delete(id);
-  if(detailsCache.has(id)||detailFlight.has(id)||(!detailNodes.has(id)&&!(view==='stored'&&$('#quality-1080').checked)))continue;
+  if(detailsCache.has(id)||detailFlight.has(id)||(!detailNodes.has(id)&&!(view==='stored')))continue;
   const c=new AbortController();detailFlight.set(id,c);
   json(endpoint({id},'details'),{signal:c.signal}).then(d=>{
    if(c.signal.aborted||detailFlight.get(id)!==c)return;
@@ -172,8 +172,8 @@ function pumpDetails(){
    if(Number.isFinite(d.width)&&Number.isFinite(d.height)){data.width=d.width;data.height=d.height;}
    if(typeof d.downloadable==='boolean')data.downloadable=d.downloadable;
    detailsCache.set(id,data);const record=detailNodes.get(id);if(record)paintDetails(record,data);if(activeDetail?.id===id&&activeDetail.record!==record)paintDetails(activeDetail.record,data);
-   if(view==='stored'&&$('#quality-1080').checked){clearTimeout(metadataRedraw);metadataRedraw=setTimeout(list,100);}
-  }).catch(()=>{if(!c.signal.aborted&&detailFlight.get(id)===c)detailsCache.set(id,{});if(view==='stored'&&$('#quality-1080').checked){clearTimeout(metadataRedraw);metadataRedraw=setTimeout(list,100);}}).finally(()=>{
+   if(view==='stored'){clearTimeout(metadataRedraw);metadataRedraw=setTimeout(list,100);}
+  }).catch(()=>{if(!c.signal.aborted&&detailFlight.get(id)===c)detailsCache.set(id,{});if(view==='stored'){clearTimeout(metadataRedraw);metadataRedraw=setTimeout(list,100);}}).finally(()=>{
    if(detailFlight.get(id)===c){detailFlight.delete(id);pumpDetails();}
   });
  }
@@ -380,10 +380,10 @@ function list(){
  const fallback=catalogView()&&!!archiveError;
  const usingArchive=catalogView()&&!fallback;
  const localMatches=items.filter(i=>(view!=='stored'||i.stored)&&(!type||i.type===type)&&(!q||[i.title,i.series].some(v=>String(v||'').toLowerCase().includes(q))));
- const quality=view==='stored'&&$('#quality-1080').checked;
+ const quality=view==='stored';
  if(quality){for(const i of localMatches){if(!detailsCache.has(String(i.id))&&!detailFlight.has(String(i.id))&&/^local-[0-9a-f]{32}$/.test(i.id))detailQueue.add(String(i.id));}}
  const storedRows=view==='stored'?groupedLibrary(quality?localMatches.filter(hdVerified):localMatches):localMatches;
- const storedCatalog=new Map(groupedLibrary(items.filter(i=>i.stored&&i.type==='movie'&&i.year)).map(i=>[localGroupKey(i),i]));
+ const storedCatalog=new Map(groupedLibrary(items.filter(i=>i.stored&&i.type==='movie'&&i.year&&hdVerified(i))).map(i=>[localGroupKey(i),i]));
  const filtered=usingArchive?archive.map(i=>{
   if(commercial){
    // Match only an already-present local movie with the same normalized title and year.
@@ -397,9 +397,9 @@ function list(){
  if(usingArchive&&archiveLoading)meta.textContent=commercial?'Loading Discover…':'Loading the Archive catalog…';
  else if(usingArchive)meta.textContent=archiveTotal.toLocaleString()+(commercial?' titles · Legal viewing options, not free downloads':' public-domain-labelled Archive records');
  else if(fallback)meta.textContent=(view==='discover'?'Discover':'Archive catalog')+' unavailable. Showing the starter library and server files.';
- else meta.textContent=filtered.length.toLocaleString()+(view==='stored'?' titles on server':' in the starter library')+(quality&&localMatches.some(i=>!detailsCache.has(String(i.id))&&/^local-/.test(i.id))?' · Checking quality…':'');
+ else meta.textContent=filtered.length.toLocaleString()+(view==='stored'?' titles on server · Full HD+':' in the starter library')+(quality&&localMatches.some(i=>!detailsCache.has(String(i.id))&&/^local-/.test(i.id))?' · Checking quality…':quality&&localMatches.some(i=>!hdVerified(i))?' · Lower or unknown quality hidden':'');
  empty.hidden=Boolean(filtered.length)||(usingArchive&&archiveLoading);
- empty.textContent=view==='stored'&&!items.some(i=>i.stored)?'Nothing saved on the server yet.':quality?'No matching files have verified Full HD quality.':q||type?'No titles match these filters.':usingArchive?(commercial?'No Discover titles found.':'No Archive titles found.'):'No titles have been added to the library yet.';
+ empty.textContent=view==='stored'&&!items.some(i=>i.stored)?'Nothing saved on the server yet.':quality?'No matching files have verified Full HD quality yet. Lower-resolution or unverified files are not displayed; their files remain on the server.':q||type?'No titles match these filters.':usingArchive?(commercial?'No Discover titles found.':'No Archive titles found.'):'No titles have been added to the library yet.';
  pages.hidden=!usingArchive||archiveLoading||(archivePage===1&&!hasMore);
  $('#previous').disabled=archivePage<=1;
  $('#next-page').disabled=!hasMore;
@@ -563,7 +563,7 @@ async function loadArchive(page=1){
 }
 function changeView(v){
  closeTitleDetail();const previousView=view;if(previousView==='usenet'&&v!=='usenet'){$('#search').value='';$('#type').value='';}
- view=v;$('#quality-control').hidden=v!=='stored';$('#view-title').textContent=v==='stored'?'Your library':v==='discover'?'Discover films & series':'Usenet transfers';clearTimeout(helperTimer);helperGeneration++;usenetSeq++;usenetBusy=false;$('#usenet-panel').hidden=!['usenet','discover'].includes(v);$('#tmdb-credit').hidden=true;$('#refresh').textContent=v==='usenet'?'Search':'Refresh';$('#refresh').disabled=false;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
+ view=v;$('#view-title').textContent=v==='stored'?'Your library':v==='discover'?'Discover films & series':'Usenet transfers';clearTimeout(helperTimer);helperGeneration++;usenetSeq++;usenetBusy=false;$('#usenet-panel').hidden=!['usenet','discover'].includes(v);$('#tmdb-credit').hidden=true;$('#refresh').textContent=v==='usenet'?'Search':'Refresh';$('#refresh').disabled=false;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===v));
  if(v==='usenet'){usenetItems=[];$('#tmdb-credit').hidden=true;usenetNote='Search for a movie or series.';listUsenet();}else if(catalogView())loadArchive();else list();renderHelper();renderQueue();if(['stored','usenet'].includes(v)){checkHelper();checkUsenetQueue();}
 }
@@ -577,7 +577,7 @@ $('#search').oninput=()=>{
  if(catalogView()){stopDetails();archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoading=true;archiveError='';list();searchTimer=setTimeout(()=>loadArchive(),280);}
  else list();
 };
-$('#quality-1080').onchange=()=>{stopDetails();list();};
+
 $('#type').onchange=()=>{clearTimeout(searchTimer);if(view==='usenet')return;if(catalogView())loadArchive();else list();};
 if(initialToken)start(initialToken);else{json(base+'/session',{method:'DELETE'}).catch(()=>{});showSignIn();}
 </script>
