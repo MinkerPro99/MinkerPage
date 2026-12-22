@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json,os,re,sqlite3,stat,time
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
 import requests
 import movies_posters
 
@@ -15,7 +16,7 @@ def clean(value,limit=180):
     return ' '.join(value.split())[:limit] if isinstance(value,str) else ''
 
 def api(token,path,params):
-    if path not in ALLOWED:raise ValueError('Unsupported metadata request')
+    if path not in ALLOWED and not re.fullmatch(r'/movie/[1-9][0-9]{0,11}',path):raise ValueError('Unsupported metadata request')
     with requests.Session() as sess:
         sess.trust_env=False
         with sess.get(BASE+path,params=params,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},timeout=(3,7),stream=True,allow_redirects=False) as response:
@@ -114,3 +115,26 @@ def search(root,query,kind,page):
         except (requests.RequestException,RuntimeError,ValueError,TypeError,KeyError,AttributeError):failures+=1
     if failures==len(types):raise RuntimeError('TMDB catalogue unavailable')
     return {'items':items,'total':total,'page':page,'pageSize':PAGE_SIZE*len(types),'hasMore':more,'configured':True,'partial':failures>0}
+
+
+def reviewed(root,query,page,sources):
+    """Browse reviewed identities only. Never resolve or fetch video URLs here."""
+    token=movies_posters.token(root)
+    if not token:return {'items':[],'total':0,'page':1,'pageSize':PAGE_SIZE,'hasMore':False,'configured':False}
+    q=clean(query,100).casefold();sizes=images(root,token)
+    selected=[(key,source) for key,source in sources.items() if not q or q in (source['title']+' '+str(source['year'])).casefold()]
+    selected.sort(key=lambda x:(-x[1]['year'],x[1]['title']))
+    total=len(selected);selected=selected[(page-1)*PAGE_SIZE:page*PAGE_SIZE]
+    def load_title(arg):
+        key,source=arg;identifier=int(key.split(':')[1])
+        def load():
+            raw=api(token,'/movie/'+str(identifier),{'language':'en-US'})
+            data=card(raw,'movie',sizes)
+            if not data or data['catalog_key']!=key or data['year']!=str(source['year']):raise ValueError('Reviewed identity mismatch')
+            return data
+        try:return cached(root,'reviewed:'+key,load,86400)
+        except (requests.RequestException,RuntimeError,ValueError,TypeError,KeyError,AttributeError):
+            # Explicit reviewed source identity is still valid if TMDB is offline.
+            return {'id':'catalog-movie-'+str(identifier),'catalog_key':key,'title':source['title'],'year':str(source['year']),'type':'movie','stored':False,'downloadable':False,'managed':False}
+    with ThreadPoolExecutor(max_workers=4) as pool:items=list(pool.map(load_title,selected))
+    return {'items':items,'total':total,'page':page,'pageSize':PAGE_SIZE,'hasMore':page*PAGE_SIZE<total,'configured':True}

@@ -35,6 +35,24 @@ SOURCES={
         credit='Orange Open Movie Project / Blender Foundation · CC BY 2.5',
         license='https://creativecommons.org/licenses/by/2.5/',
         source_link='https://commons.wikimedia.org/wiki/File:Elephants_Dream_(2006)_1080p24.webm'),
+    'movie:10378': dict(title='Big Buck Bunny',year=2008,size=300466178,resolution='1080p',duration=635,
+        url='https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.1080p.vp9.webm',
+        credit='Blender Foundation / Peach Open Movie Project · CC BY 3.0',license='https://creativecommons.org/licenses/by/3.0/',source_link='https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm'),
+    'movie:133701': dict(title='Tears of Steel',year=2012,size=571346576,resolution='1080p',duration=734,
+        url='https://upload.wikimedia.org/wikipedia/commons/c/cb/Tears_of_Steel_1080p.webm',
+        credit='Blender Foundation / Mango Open Movie Project · CC BY 3.0',license='https://creativecommons.org/licenses/by/3.0/',source_link='https://commons.wikimedia.org/wiki/File:Tears_of_Steel_1080p.webm'),
+    'movie:593048': dict(title='Spring',year=2019,size=81781205,resolution='1080p class',duration=464,
+        url='https://upload.wikimedia.org/wikipedia/commons/a/a5/Spring_-_Blender_Open_Movie.webm',
+        credit='Blender Foundation · CC BY 4.0',license='https://creativecommons.org/licenses/by/4.0/',source_link='https://commons.wikimedia.org/wiki/File:Spring_-_Blender_Open_Movie.webm'),
+    'movie:1062079': dict(title='Charge',year=2022,size=223478979,resolution='4K',duration=263,
+        url='https://upload.wikimedia.org/wikipedia/commons/7/7a/Charge_-_Blender_Open_Movie-full_movie.webm',
+        credit='Blender Foundation · CC BY 4.0',license='https://creativecommons.org/licenses/by/4.0/',source_link='https://commons.wikimedia.org/wiki/File:Charge_-_Blender_Open_Movie-full_movie.webm'),
+    'movie:358332': dict(title='Cosmos Laundromat',year=2015,size=594685641,resolution='1080p class',duration=731,
+        url='https://upload.wikimedia.org/wikipedia/commons/3/36/Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm',
+        credit='Blender Foundation · CC BY-SA 3.0',license='https://creativecommons.org/licenses/by-sa/3.0/',source_link='https://commons.wikimedia.org/wiki/File:Cosmos_Laundromat_-_First_Cycle_-_Official_Blender_Foundation_release.webm'),
+    'movie:1177628': dict(title='Wing It!',year=2023,size=36196718,resolution='1080p',duration=238,
+        url='https://upload.wikimedia.org/wikipedia/commons/3/38/WING_IT%21_-_Blender_Open_Movie-full_movie.webm',
+        credit='Blender Foundation · CC BY 4.0',license='https://creativecommons.org/licenses/by/4.0/',source_link='https://commons.wikimedia.org/wiki/File:WING_IT!_-_Blender_Open_Movie-full_movie.webm'),
 }
 
 def source_info(key):
@@ -42,7 +60,7 @@ def source_info(key):
     return {k:source[k] for k in ('title','year','size','resolution','duration','credit','license','source_link')} if source else None
 
 def canonical(key):
-    s=SOURCES[key];return f"{s['title']} ({s['year']}) [tmdbid-{key.split(':')[1]}]"
+    s=SOURCES[key];title=s['title'].replace('!','');return f"{title} ({s['year']}) [tmdbid-{key.split(':')[1]}]"
 
 class Refused(Exception):pass
 
@@ -147,7 +165,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def answer(self,data,status=200):
         body=json.dumps(data).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def do_GET(self):
-        if self.path=='/status':self.answer({'job':self.server.downloader.status()})
+        if self.path=='/status':self.answer({'job':self.server.downloader.status(),'sources':list(SOURCES)})
         else:self.answer({'error':'Unknown action'},404)
     def do_POST(self):
         if self.path!='/start':self.answer({'error':'Unknown action'},404);return

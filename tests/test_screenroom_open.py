@@ -71,3 +71,26 @@ class OpenDownloads(unittest.TestCase):
             r=c.get('/api/movies/library');self.assertEqual(r.status_code,200)
             local=[i for i in r.json['items'] if i['id'].startswith('local-')][0]
             self.assertEqual(local['catalog_key'],key);self.assertEqual(local['resolution'],'1920×818');self.assertEqual(r.json['jellyfin']['matched'],0)
+
+    def test_expand_reviewed_catalog_and_legacy_service(self):
+        import movies_tmdb_catalog as c
+        root=pathlib.Path(self.temp.name);token=root/'tmdb-token.txt';token.write_text('x'*32);token.chmod(0o600)
+        def api(_token,route,params):
+            if route=='/configuration':return {'images':{'secure_base_url':c.IMAGE}}
+            key='movie:'+route.rsplit('/',1)[-1];source=o.SOURCES[key]
+            return {'id':int(key.split(':')[1]),'title':source['title'],'release_date':str(source['year'])+'-01-01','poster_path':'/poster.jpg'}
+        with patch.object(c,'api',side_effect=api):
+            result=c.reviewed(root,'',1,o.SOURCES)
+            self.assertEqual(result['total'],8);self.assertEqual({x['catalog_key'] for x in result['items']},set(o.SOURCES))
+            self.assertEqual(c.reviewed(root,'Tears',1,o.SOURCES)['items'][0]['catalog_key'],'movie:133701')
+            self.assertTrue(all('url' not in x for x in result['items']))
+        self.assertEqual(o.canonical('movie:1177628'),'Wing It (2023) [tmdbid-1177628]')
+        with patch.dict(os.environ,{'MINKER_MOVIES_DIR':str(root)}),patch.object(o,'request',return_value={'job':None}),patch.object(m.movies_jellyfin,'snapshot',return_value=({},'ready')):
+            app=Flask(__name__)
+            @app.route('/api/auth/me')
+            def who_am_i():return jsonify(user={'username':'MinkerPro99'})
+            app.register_blueprint(m.create_movies_blueprint());cl=app.test_client();cl.post('/api/movies/session',headers={'Authorization':'Bearer good'})
+            result=cl.get('/api/movies/library').json
+            self.assertEqual(result['openSources'],['movie:45745','movie:9761'])
+        with patch.dict(os.environ,{'MINKER_MOVIES_DIR':str(root)}),patch.object(o,'request',return_value={'job':None,'sources':list(o.SOURCES)}),patch.object(m.movies_jellyfin,'snapshot',return_value=({},'ready')):
+            result=cl.get('/api/movies/library').json;self.assertEqual(set(result['openSources']),set(o.SOURCES))

@@ -442,10 +442,12 @@ def create_movies_blueprint(get_db_connection=None):
             mapping,jellyfin_status=movies_jellyfin.snapshot(root)
             matched=sum(id in mapping for id in local)
             movies_jellyfin.enrich(local,mapping)
-            open_ready=False; open_jobs=[]
+            open_ready=False; open_jobs=[]; open_sources=[]
             try:
                 result=screenroom_open.request('GET','/status')
                 open_ready=True
+                keys=result.get('sources',['movie:45745','movie:9761'])
+                if isinstance(keys,list):open_sources=[k for k in keys if isinstance(k,str) and k in screenroom_open.SOURCES]
                 if isinstance(result.get('job'),dict):open_jobs=[result['job']]
             except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
             # A just-imported reviewed film has an exact, fixed TMDB identity even
@@ -466,7 +468,7 @@ def create_movies_blueprint(get_db_connection=None):
                 except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
             items = [_public(root, item) for item in local.values()]
             return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root)+open_jobs,
-                           openDownloads=open_ready, jellyfin={"status":jellyfin_status,"matched":matched})
+                           openDownloads=open_ready, openSources=open_sources, jellyfin={"status":jellyfin_status,"matched":matched})
         except (OSError, RuntimeError):
             abort(503, description="Private media storage is unavailable")
 
@@ -531,9 +533,9 @@ def create_movies_blueprint(get_db_connection=None):
         cookie_owner()
         page=max(1,min(500,request.args.get("page",1,type=int)))
         kind=request.args.get("type","all")
-        if kind not in ("all","movie","series"):abort(400)
+        if kind not in ("all","movie","series","open"):abort(400)
         try:
-            data=movies_tmdb_catalog.search(_root(),request.args.get("q",""),kind,page)
+            data=movies_tmdb_catalog.reviewed(_root(),request.args.get("q",""),page,screenroom_open.SOURCES) if kind=="open" else movies_tmdb_catalog.search(_root(),request.args.get("q",""),kind,page)
             for item in data['items']:
                 source=screenroom_open.source_info(item.get('catalog_key'))
                 if source:item['open_source']=source

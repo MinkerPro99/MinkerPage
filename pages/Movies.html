@@ -51,6 +51,7 @@ button,a.button{border-radius:.6rem;min-height:39px;font-size:.87rem;padding:.47
 @media(prefers-reduced-motion:reduce){.poster-button,.poster-overlay{transition:none!important}}
 
 .unavailable-pill{display:inline-flex;border:1px solid #ffffff24;background:#171822bb;padding:.7rem 1rem;border-radius:.6rem;color:#dbdbe5!important;font-weight:650}.poster-hint{color:#d3d0e4}
+.direct-progress{grid-column:1/-1;width:100%;min-width:0;background:#121722b8;border:1px solid #30394d;border-radius:.8rem;padding:.8rem .9rem}.direct-progress .queue-title{font-size:.85rem}.direct-progress .queue-detail{font-size:.76rem}.direct-progress .queue-detail span{white-space:normal;overflow-wrap:anywhere}.jobs .queue-row{padding:.55rem 0}.jobs .queue-detail button{min-height:32px;font-size:.74rem;padding:.25rem .65rem}.detail-content .direct-progress progress.live{height:7px;margin:.6rem 0 .35rem;max-width:none}.jobs progress.live{max-width:none}.detail-content .actions>.credit,.detail-content .actions>.unavailable-pill{grid-column:1/-1;width:100%;}.detail-content .actions>.primary:only-of-type{grid-column:1/-1}.direct-progress .queue-detail{gap:.45rem}.direct-progress .queue-title span.name{line-height:1.3}
 </style>
 </head>
 <body>
@@ -61,12 +62,12 @@ button,a.button{border-radius:.6rem;min-height:39px;font-size:.87rem;padding:.47
 <p id="loading" class="status" role="status">Checking your session…</p>
 <section id="app" hidden><div class="workspace-heading"><h1 id="view-title">Movies &amp; series</h1><div class="header-meta"><span id="jellyfin-state" class="helper-state" hidden></span><span id="helper-state" class="helper-state" hidden></span><span id="storage" class="library-size"></span></div></div>
 <nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="catalog" aria-pressed="true">Catalog</button><button type="button" data-view="stored" aria-pressed="false">Library</button><button type="button" data-view="usenet" aria-pressed="false" aria-label="Usenet">Usenet</button></nav>
-<div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
+<div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option><option id="open-filter" value="open" hidden>Downloadable</option></select><button type="button" id="refresh">Refresh</button></div>
 <section id="download-tray" class="download-tray" aria-label="Download status" hidden><div class="tray-heading"><h2>Downloads <span class="queue-count" id="queue-count"></span></h2><span id="queue-speed" class="muted"></span></div><div id="queue-list"></div><p id="queue-health" class="status" role="status"></p></section><section id="usenet-panel" class="credits-panel" hidden><div id="tmdb-credit" class="credit" hidden><p>Artwork credits</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer"><img width="70" id="tmdb-logo" loading="lazy" referrerpolicy="no-referrer" data-src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg" alt="TMDB"></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><a href="https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg" target="_blank" rel="noopener noreferrer">Logo: Travis Bell, CC BY-SA 4.0</a></div></section><section id="helper-panel" class="helper-panel" hidden><div class="tray-heading"><h2>Library activity</h2><button class="ghost compact" id="dismiss-helper" type="button">Dismiss</button></div><p id="helper-status" role="status" class="status"></p><div id="helper-results"></div></section>
 <p id="gallery-meta" class="gallery-meta" role="status"></p>
 <p id="status" class="status" role="status"></p>
 <section id="player" class="player" hidden><div class="bar"><h2 id="playing"></h2><button type="button" id="close-player">Close player</button></div><video id="video" controls playsinline preload="metadata"></video></section>
-<section id="jobs" class="jobs" aria-label="Server downloads" hidden><h2>Server downloads</h2><ul id="job-list"></ul></section>
+<section id="jobs" class="jobs" aria-label="Server downloads" hidden><div class="tray-heading"><h2>Server downloads <span id="direct-count" class="queue-count"></span></h2><span id="direct-speed" class="muted"></span></div><div id="job-list"></div></section>
 <p id="empty" class="empty" hidden></p><div class="browse" id="library"></div><nav class="paging" id="paging" aria-label="Gallery pages" hidden><button type="button" id="previous">Previous</button><span id="page-number"></span><button type="button" id="next-page">Next</button></nav></section>
 </main>
 <dialog id="title-detail" class="title-detail" aria-labelledby="detail-title">
@@ -79,7 +80,7 @@ button,a.button{border-radius:.6rem;min-height:39px;font-size:.87rem;padding:.47
 'use strict';
 const $=sel=>document.querySelector(sel);
 const base='/api/movies';
-let items=[],jobs=[],openReady=false,token='',timer=0,generation=0,refreshSeq=0,playingId='',pending=new Set(),signedIn=false;
+let items=[],jobs=[],openReady=false,openSources=new Set(),dismissedJobs=new Set(),token='',timer=0,generation=0,refreshSeq=0,playingId='',pending=new Set(),signedIn=false;
 let view='stored',catalogConfigured=null,catalogPartial=false,archive=[],archiveTotal=0,archivePage=1,pageSize=0,hasMore=false,archiveLoading=false,archiveError='',archiveLoaded=false,searchTimer=0,archiveRequest=null;
 let helperTimer=0,helperAvail=false,helperData=null,helperSignature='',helperGeneration=0,helperDismissed='';
 let queueTimer=0,queueSeq=0,queueRows=[],queueRecent=[],queueSpeed=null,queueError='',queueLast=null,queueDismissed=null,releaseNodes=new Map();
@@ -100,7 +101,7 @@ async function json(path,options={}){
 }
 function closePlayer(){const v=$('#video');playingId='';v.pause();v.removeAttribute('src');v.load();$('#player').hidden=true;}
 function showSignIn(message=''){
- closeTitleDetail();stopDetails();detailsCache.clear();librarySelection.clear();posterOpeners.clear();clearTimeout(metadataRedraw);signedIn=false;clearTimeout(queueTimer);queueSeq++;queueRows=[];queueRecent=[];queueError='';queueLast=null;queueDismissed=null;releaseNodes.clear();clearTimeout(helperTimer);helperGeneration++;helperAvail=false;helperData=null;usenetItems=[];usenetSeq++;usenetBusy=false;usenetNote='Enter a title and click Search.';token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
+ closeTitleDetail();stopDetails();detailsCache.clear();librarySelection.clear();posterOpeners.clear();clearTimeout(metadataRedraw);signedIn=false;openReady=false;openSources.clear();dismissedJobs.clear();clearTimeout(queueTimer);queueSeq++;queueRows=[];queueRecent=[];queueError='';queueLast=null;queueDismissed=null;releaseNodes.clear();clearTimeout(helperTimer);helperGeneration++;helperAvail=false;helperData=null;usenetItems=[];usenetSeq++;usenetBusy=false;usenetNote='Enter a title and click Search.';token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
  $('#auth').elements.password.value='';note($('#auth-status'),message,Boolean(message));
 }
 function showLibrary(){
@@ -196,6 +197,28 @@ function makeProgress(value,label){
  const p=el('progress','','live');p.max=100;p.setAttribute('aria-label',label||'Download progress');
  if(typeof value==='number'&&Number.isFinite(value))p.value=Math.min(100,Math.max(0,value));return p;
 }
+function transferStats(j){
+ const total=Number(j?.total),received=Number(j?.received),elapsed=Date.now()/1000-Number(j?.started);
+ const valid=Number.isFinite(total)&&total>0&&Number.isFinite(received)&&received>=0;
+ const percent=valid?Math.min(100,Math.max(0,received/total*100)):null;
+ const speed=j?.status==='downloading'&&received>0&&elapsed>=1?received/elapsed:null;
+ const remaining=speed&&valid?Math.max(0,(total-received)/speed):null;
+ return {percent,speed,eta:remaining!==null?durationText(Math.max(1,Math.ceil(remaining))):'',amount:valid?bytes(received)+' / '+bytes(total):''};
+}
+function transferRow(j,{modal=false,title}={}){
+ const row=el('div','',modal?'direct-progress':'queue-row'),heading=el('div','','queue-title'),detail=el('div','','queue-detail');
+ const data=transferStats(j),state=j?.status,complete=state==='complete',failed=state==='error';
+ const ready=complete&&(!j.key||items.some(i=>i.stored&&i.catalog_key===j.key&&hdVerified(i)));
+ const label=state==='importing'?'Verifying & importing':complete?(ready?'Ready to watch':'Checking library'):failed?'Download failed':state==='downloading'?'Downloading':'Starting download';
+ const percent=state==='importing'||complete?100:data.percent;
+ heading.append(el('span',modal?label:(title||j.title||'Media file'),'name'),el('span',failed?'Failed':complete?(ready?'Ready':'Imported'):typeof percent==='number'?Math.round(percent)+'%':'','percent'));
+ if(failed)heading.lastChild.style.color='#ff8897';
+ row.append(heading);if(!failed&&!complete)row.append(makeProgress(percent,'Server download progress'));
+ detail.append(el('span',failed?(j.error||'No completed file imported.'):state==='importing'?'Validating the finished video':complete?(ready?'Available in your library':'Video imported; checking metadata'):[modal?'':label,data.amount].filter(Boolean).join(' · ')),el('span',data.speed?[bytes(data.speed)+'/s',data.eta?'ETA '+data.eta:''].filter(Boolean).join(' · '):''));
+ if(!modal&&(failed||complete)){const fingerprint=jobFingerprint(j);detail.append(button('Dismiss',()=>{dismissedJobs.add(fingerprint);showJobs();}));}
+ row.append(detail);return row;
+}
+function jobFingerprint(j){return [j.id,j.status,j.started||j.finished||0].join('|');}
 function updateReleaseBars(){
  const active=new Map(queueRows.filter(r=>r.id).map(r=>[r.id,r]));const recent=new Map(queueRecent.filter(r=>r.id).map(r=>[r.id,r]));
  for(const {result,box,button:b} of releaseNodes.values()){
@@ -400,7 +423,7 @@ function list(){
  const meta=$('#gallery-meta'),pages=$('#paging');
  if(commercial&&archiveLoading)meta.textContent='Loading TMDB catalog…';
  else if(commercial&&!catalogConfigured)meta.textContent='Movie & series metadata catalog';
- else if(usingArchive)meta.textContent=archiveTotal.toLocaleString()+' catalog titles · '+filtered.filter(i=>i.stored).length+' available on this page'+(catalogPartial?' · Partial results':'');
+ else if(usingArchive)meta.textContent=archiveTotal.toLocaleString()+($('#type').value==='open'?' downloadable titles · ':' catalog titles · ')+filtered.filter(i=>i.stored).length+' available on this page'+(catalogPartial?' · Partial results':'');
  else if(fallback)meta.textContent='TMDB catalog temporarily unavailable';
  else meta.textContent=filtered.length.toLocaleString()+(view==='stored'?' titles on server · Full HD+':' in the starter library')+(quality&&localMatches.some(i=>!detailsCache.has(String(i.id))&&/^local-/.test(i.id))?' · Checking quality…':quality&&localMatches.some(i=>!hdVerified(i))?' · Lower or unknown quality hidden':'');
  empty.hidden=Boolean(filtered.length)||(usingArchive&&archiveLoading);
@@ -441,11 +464,12 @@ function list(){
     if(i.open_source){
      const current=jobs.find(j=>j.key===i.catalog_key),busy=pending.has(i.catalog_key)||['downloading','importing'].includes(current?.status);
      const waiting=current?.status==='complete'&&Date.now()/1000-current.finished<180;
-     const b=button(busy?(current?.status==='importing'?'Verifying & importing…':'Downloading…'):waiting?'Waiting for Jellyfin…':'Download to server',()=>downloadOpen(i),true);
-     b.disabled=busy||waiting||!openReady||!token;actions.append(b);
-     actions.append(el('p',!openReady?'Licensed download service needs setup.':waiting?'Imported. Jellyfin is indexing the file.':i.open_source.resolution+' · '+bytes(i.open_source.size),'credit'));
-     if(busy&&current?.status==='downloading'&&current.total>0){const percent=Math.min(100,Math.round(100*current.received/current.total));const progress=el('progress','','live');progress.max=100;progress.value=percent;progress.setAttribute('aria-label','Server download progress');actions.append(progress,el('p',percent+'% · '+bytes(current.received)+' of '+bytes(current.total),'credit'));}
-     if(current?.status==='error')actions.append(el('p',current.error||'Download failed','unavailable-pill'));
+     const supported=openSources.has(i.catalog_key);
+     if(busy||waiting){actions.append(transferRow(current||{status:'starting',title:i.title},{modal:true}));}
+     else{const b=button('Download to server',()=>downloadOpen(i),true);b.disabled=!openReady||!supported||!token;actions.append(b);
+       actions.append(el('p',!openReady?'Licensed download service needs setup.':!supported?'Update the downloader service to enable this title.':i.open_source.resolution+' · '+bytes(i.open_source.size),'credit'));
+       if(current?.status==='error')actions.append(transferRow(current,{modal:true}));}
+
     }else actions.append(el('p','Not available on your server.','unavailable-pill'));
     return;
    }
@@ -470,18 +494,11 @@ function list(){
  if(quality||commercial)pumpDetails();
 }
 function showJobs(){
- $('#jobs').hidden=!jobs.length;const out=$('#job-list');out.replaceChildren();
- for(const job of jobs){
-  const item=[...items,...archive].find(i=>String(i.id)===String(job.id));const title=job.title||item?.title||'Media file';
-  if(job.status==='downloading'){
-   const detail=bytes(job.received)+(Number(job.total)>0?' of '+bytes(job.total):'');
-   const row=el('li',title+' · Saving '+detail);const p=el('progress');p.setAttribute('aria-label','Saving '+title);
-   if(Number(job.total)>0){p.max=Number(job.total);p.value=Math.min(Number(job.received)||0,p.max);}
-   row.append(p);out.append(row);
-  }else if(job.status==='importing')out.append(el('li',title+' · Verifying and importing…'));
-  else if(job.status==='complete')out.append(el('li',title+(job.key?(items.some(i=>i.stored&&i.catalog_key===job.key&&hdVerified(i))?' · Ready to watch':' · Imported; checking video metadata'):' · Saved')));
-  else if(job.status==='error')out.append(el('li',title+' · '+(job.error||'Save failed')));
- }
+ const visible=jobs.filter(j=>!dismissedJobs.has(jobFingerprint(j))),active=visible.filter(j=>['downloading','importing'].includes(j.status));
+ $('#jobs').hidden=!visible.length;const out=$('#job-list');out.replaceChildren();
+ $('#direct-count').textContent=active.length?String(active.length):'Last transfer';
+ const speeds=active.map(j=>transferStats(j).speed||0).reduce((a,b)=>a+b,0);$('#direct-speed').textContent=speeds>0?bytes(speeds)+'/s':'';
+ for(const j of visible){const item=[...items,...archive].find(i=>String(i.id)===String(j.id));out.append(transferRow(j,{title:j.title||item?.title||'Media file'}));}
 }
 function schedule(){
  clearTimeout(timer);
@@ -493,14 +510,14 @@ async function refresh(){
   const d=await json(base+'/library');if(id!==generation||seq!==refreshSeq)return false;
   const before=new Map(items.map(i=>[String(i.id),i.size]));items=Array.isArray(d.items)?d.items:[];
   for(const i of items){if(before.has(String(i.id))&&before.get(String(i.id))!==i.size)detailsCache.delete(String(i.id));}
-  const previousJobs=jobs.map(j=>[j.id,j.status]).join('|');jobs=Array.isArray(d.jobs)?d.jobs:[];openReady=d.openDownloads===true;
+  jobs=Array.isArray(d.jobs)?d.jobs:[];openReady=d.openDownloads===true;openSources=new Set(Array.isArray(d.openSources)?d.openSources:openReady?['movie:45745','movie:9761']:[]);
   if(playingId&&!items.some(i=>String(i.id)===playingId&&i.stored))closePlayer();
   if(activeDetail?.item?.stored&&!items.some(i=>String(i.id)===activeDetail.id&&i.stored))closeTitleDetail();
   $('#storage').textContent=d.storage?bytes(d.storage.used)+' stored':'';
   const jf=$('#jellyfin-state');jf.hidden=!d.jellyfin;
   jf.textContent=d.jellyfin?.status==='ready'?'Jellyfin connected':d.jellyfin?.status==='not_configured'?'Jellyfin key needed':'Jellyfin metadata unavailable';
   jf.dataset.ready=String(d.jellyfin?.status==='ready');
-  showLibrary();const activeKey=activeDetail?.item?.catalog_key,activeWasStored=Boolean(activeDetail?.item?.stored);list();if(activeKey&&activeDetail?.item?.open_source&&(previousJobs!==jobs.map(j=>[j.id,j.status]).join('|')||jobs.some(j=>j.key===activeKey&&j.status==='downloading')||(!activeWasStored&&items.some(i=>i.stored&&i.catalog_key===activeKey&&hdVerified(i)))))posterOpeners.get(activeKey)?.();showJobs();renderHelper();schedule();if(catalogView()&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
+  showLibrary();const activeKey=activeDetail?.item?.catalog_key,activeWasStored=Boolean(activeDetail?.item?.stored);list();if(activeKey&&activeDetail?.item?.open_source&&!activeWasStored){if(items.some(i=>i.stored&&i.catalog_key===activeKey&&hdVerified(i)))posterOpeners.get(activeKey)?.();else activeDetail.record.renderActions(activeDetail.item);}showJobs();renderHelper();schedule();if(catalogView()&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
  }catch(e){
   if(id!==generation||seq!==refreshSeq)return false;
   if(e.status===401||e.status===403){showSignIn('Sign in to access the private library.');return false;}
@@ -522,7 +539,7 @@ async function removeSaved(item){
  catch(e){note($('#status'),e.message,true);}
 }
 async function downloadOpen(item){
- const key=item.catalog_key;if(!token||!openReady||!item.open_source||pending.has(key))return;
+ const key=item.catalog_key;if(!token||!openReady||!openSources.has(key)||!item.open_source||pending.has(key))return;
  if(!confirm('Download '+item.title+' to your server ('+bytes(item.open_source.size)+')?'))return;
  pending.add(key);activeDetail?.record?.renderActions(item);
  try{await json(base+'/open/download',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({key,confirm:true})});await refresh();}
@@ -588,7 +605,7 @@ async function loadArchive(page=1){
 }
 function changeView(v){
  closeTitleDetail();const previousView=view;if(previousView==='usenet'&&v!=='usenet'){$('#search').value='';$('#type').value='';}
- view=v;$('#view-title').textContent=v==='stored'?'Your library':v==='catalog'?'Movies & series':'Usenet transfers';clearTimeout(helperTimer);helperGeneration++;usenetSeq++;usenetBusy=false;$('#usenet-panel').hidden=!['usenet','catalog'].includes(v);$('#tmdb-credit').hidden=true;$('#refresh').textContent=v==='usenet'?'Search':'Refresh';$('#refresh').disabled=false;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
+ view=v;$('#open-filter').hidden=v!=='catalog';if(v!=='catalog'&&$('#type').value==='open')$('#type').value='';$('#view-title').textContent=v==='stored'?'Your library':v==='catalog'?'Movies & series':'Usenet transfers';clearTimeout(helperTimer);helperGeneration++;usenetSeq++;usenetBusy=false;$('#usenet-panel').hidden=!['usenet','catalog'].includes(v);$('#tmdb-credit').hidden=true;$('#refresh').textContent=v==='usenet'?'Search':'Refresh';$('#refresh').disabled=false;stopDetails();clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archiveLoading=false;
  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===v));
  if(v==='usenet'){usenetItems=[];$('#tmdb-credit').hidden=true;usenetNote='Search for a movie or series.';listUsenet();}else if(catalogView())loadArchive();else list();renderHelper();renderQueue();if(['stored','usenet','catalog'].includes(v)){checkHelper();checkUsenetQueue();}
 }
