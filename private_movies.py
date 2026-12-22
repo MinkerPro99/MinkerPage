@@ -21,6 +21,7 @@ import movies_usenet
 import movies_helper_client
 import movies_jellyfin
 import movies_tmdb_catalog
+import screenroom_open
 import movies_posters
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
@@ -441,9 +442,31 @@ def create_movies_blueprint(get_db_connection=None):
             mapping,jellyfin_status=movies_jellyfin.snapshot(root)
             matched=sum(id in mapping for id in local)
             movies_jellyfin.enrich(local,mapping)
+            open_ready=False; open_jobs=[]
+            try:
+                result=screenroom_open.request('GET','/status')
+                open_ready=True
+                if isinstance(result.get('job'),dict):open_jobs=[result['job']]
+            except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
+            # A just-imported reviewed film has an exact, fixed TMDB identity even
+            # while Jellyfin's normal metadata monitor is catching up. Require the
+            # reported complete job, expected path and size, and real HD metadata.
+            for job in open_jobs:
+                key=job.get('key');source=screenroom_open.source_info(key)
+                if not source or job.get('status')!='complete':continue
+                name=screenroom_open.canonical(key);relative=f'movies/{name}/{name}.webm'
+                local_id='local-'+hashlib.sha256(relative.encode()).hexdigest()[:32]
+                item=local.get(local_id)
+                if not item or item.get('catalog_key') or not _stored(root,item) or item['path'].stat().st_size!=source['size']:continue
+                try:
+                    info=movies_helper_client.request('GET','/inspect/'+local_id)
+                    w,h,d=info.get('width'),info.get('height'),info.get('duration')
+                    if type(w) is int and type(h) is int and (w>=1920 or h>=1080) and 0<w<=4096 and 0<h<=2160 and isinstance(d,(float,int)) and abs(d-source['duration'])<10:
+                        item.update(catalog_key=key,title=source['title'],year=str(source['year']),resolution=f'{w}×{h}',duration=d,source=source['credit'],source_link=source['source_link'])
+                except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
             items = [_public(root, item) for item in local.values()]
-            return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root),
-                           jellyfin={"status":jellyfin_status,"matched":matched})
+            return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root)+open_jobs,
+                           openDownloads=open_ready, jellyfin={"status":jellyfin_status,"matched":matched})
         except (OSError, RuntimeError):
             abort(503, description="Private media storage is unavailable")
 
@@ -510,9 +533,26 @@ def create_movies_blueprint(get_db_connection=None):
         kind=request.args.get("type","all")
         if kind not in ("all","movie","series"):abort(400)
         try:
-            return jsonify(movies_tmdb_catalog.search(_root(),request.args.get("q",""),kind,page))
+            data=movies_tmdb_catalog.search(_root(),request.args.get("q",""),kind,page)
+            for item in data['items']:
+                source=screenroom_open.source_info(item.get('catalog_key'))
+                if source:item['open_source']=source
+            return jsonify(data)
         except (requests.RequestException,RuntimeError,ValueError,TypeError):
             abort(503,description="TMDB catalogue temporarily unavailable")
+
+    @bp.route("/open/download",methods=["POST"])
+    def open_download():
+        write_owner()
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or set(payload)!={'key','confirm'} or payload.get('confirm') is not True:
+            abort(400,description="Select and confirm a licensed download.")
+        key=payload.get('key')
+        if not isinstance(key,str) or screenroom_open.source_info(key) is None:abort(404,description="No reviewed downloadable source for this title.")
+        try:
+            return jsonify(screenroom_open.request('POST','/start',payload)),202
+        except movies_helper_client.HelperUnavailable as exc:abort(503,description=str(exc))
+        except movies_helper_client.HelperRejected as exc:abort(409,description=str(exc))
 
     @bp.route("/discover")
     def discover():

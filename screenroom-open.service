@@ -1,0 +1,34 @@
+[Unit]
+Description=Screenroom licensed open-film downloader
+After=network-online.target screenroom-helper.service
+Wants=network-online.target
+Requires=screenroom-helper.service
+
+[Service]
+Type=simple
+User=minkerpro99
+Group=minkerpro99
+ExecStart=/usr/bin/python3 /usr/local/lib/screenroom_open.py --media /home/minkerpro99/.local/share/screenroom-jellyfin/media --state /home/minkerpro99/.local/share/screenroom-open --staging /home/minkerpro99/.local/share/screenroom-usenet/downloads --helper-state /home/minkerpro99/.local/share/screenroom-helper
+Restart=on-failure
+RestartSec=5
+UMask=0077
+Nice=10
+CPUQuota=50%
+MemoryMax=256M
+TasksMax=40
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/minkerpro99/.local/share/screenroom-open /home/minkerpro99/.local/share/screenroom-usenet/downloads
+InaccessiblePaths=-/home/minkerpro99/.ssh -/home/minkerpro99/.local/share/screenroom-usenet/config -/home/minkerpro99/.local/share/screenroom-jellyfin/config
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

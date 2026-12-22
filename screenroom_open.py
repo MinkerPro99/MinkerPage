@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Explicit opt-in downloads of a fixed set of reviewed, openly licensed films.
+No arbitrary URL, indexer search, automatic acquisition, or executable content.
+The unprivileged helper performs the existing video validation and publication.
+"""
+from __future__ import annotations
+import argparse
+import http.client
+import http.server
+import json
+import os
+import shutil
+import socketserver
+import tempfile
+import threading
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+from movies_helper_client import LocalConnection, request as helper_request, HelperUnavailable, HelperRejected
+
+GIB=1024**3
+ACTIVE={'downloading','importing'}
+SOCKET='/home/minkerpro99/.local/share/screenroom-open/control.sock'
+# Fixed file identities, verified public file pages and HTTP Content-Length.
+SOURCES={
+    'movie:45745': dict(title='Sintel',year=2010,size=253111686,resolution='1080p',duration=888,
+        url='https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f1/Sintel_movie_4K.webm/Sintel_movie_4K.webm.1080p.vp9.webm',
+        credit='Blender Foundation / Durian Open Movie project · CC BY 3.0',
+        license='https://creativecommons.org/licenses/by/3.0/',
+        source_link='https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm'),
+    'movie:9761': dict(title='Elephants Dream',year=2006,size=825466073,resolution='1080p',duration=658,
+        url='https://upload.wikimedia.org/wikipedia/commons/2/28/Elephants_Dream_%282006%29_1080p24.webm',
+        credit='Orange Open Movie Project / Blender Foundation · CC BY 2.5',
+        license='https://creativecommons.org/licenses/by/2.5/',
+        source_link='https://commons.wikimedia.org/wiki/File:Elephants_Dream_(2006)_1080p24.webm'),
+}
+
+def source_info(key):
+    source=SOURCES.get(key)
+    return {k:source[k] for k in ('title','year','size','resolution','duration','credit','license','source_link')} if source else None
+
+def canonical(key):
+    s=SOURCES[key];return f"{s['title']} ({s['year']}) [tmdbid-{key.split(':')[1]}]"
+
+class Refused(Exception):pass
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): raise Refused('The verified source changed its download address.')
+
+def open_source(source):
+    req=urllib.request.Request(source['url'],headers={'User-Agent':'Screenroom/1.0 (https://minkerpage.ch)', 'Accept-Encoding':'identity'})
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(req,timeout=25)
+
+def atomic_json(path,value):
+    fd,name=tempfile.mkstemp(dir=path.parent,prefix='.open-')
+    try:
+        with os.fdopen(fd,'w') as f:json.dump(value,f);f.flush();os.fsync(f.fileno())
+        os.replace(name,path)
+    finally:Path(name).unlink(missing_ok=True)
+
+class Downloader:
+    def __init__(self,media,state,staging,helper_state):
+        self.media=media.resolve(strict=True);self.state=state.resolve(strict=True)
+        self.staging=staging.resolve(strict=True);self.helper_state=helper_state.resolve(strict=True)
+        self.lock=threading.Lock();self.job=None
+        try:
+            saved=json.loads((self.state/'job.json').read_text())
+            if isinstance(saved,dict) and saved.get('key') in SOURCES:
+                self.job=saved
+                if saved.get('status') in ACTIVE:
+                    self.job={**saved,'status':'error','error':'Service restarted. Inspect the library before requesting another download.'}
+                    atomic_json(self.state/'job.json',self.job)
+        except (OSError,ValueError):pass
+
+    def status(self):
+        with self.lock:return dict(self.job) if self.job else None
+
+    def update(self,**fields):
+        with self.lock:
+            self.job.update(fields);atomic_json(self.state/'job.json',self.job)
+
+    def start(self,key):
+        if not isinstance(key,str) or key not in SOURCES:raise Refused('No reviewed download source for this title.')
+        s=SOURCES[key];base=canonical(key);target=self.media/'movies'/base/(base+'.webm')
+        with self.lock:
+            if self.job and self.job['status'] in ACTIVE:raise Refused('A licensed download is already running.')
+            if target.is_file():raise Refused('This file is already in your library. Refresh Jellyfin metadata.')
+            try:available=helper_request('GET','/status').get('autoImport') is True
+            except (HelperUnavailable,HelperRejected):available=False
+            if not available:raise Refused('The media importer is unavailable.')
+            folder=self.staging/base;marker_dir=self.staging/'.screenroom-completed'
+            if folder.is_symlink() or marker_dir.is_symlink() or not marker_dir.is_dir():raise Refused('Import staging is unavailable.')
+            folder.mkdir(mode=0o700,exist_ok=True)
+            if any(folder.iterdir()):raise Refused('An earlier file remains in staging. Review it before downloading again.')
+            if shutil.disk_usage(folder).free<2*s['size']+15*GIB:raise Refused('Not enough free disk space; 15 GiB reserved.')
+            self.job={'key':key,'id':'catalog-'+key.replace(':','-'),'title':s['title'],'status':'downloading','received':0,'total':s['size'],'started':int(time.time())}
+            atomic_json(self.state/'job.json',self.job)
+            threading.Thread(target=self.run,args=(key,folder,marker_dir),daemon=True).start()
+            return dict(self.job)
+
+    def run(self,key,folder,marker_dir):
+        s=SOURCES[key];base=canonical(key);partial=folder/'.download.part';final=folder/(base+'.webm');received=0
+        try:
+            start=time.monotonic();last=start
+            with open_source(s) as response:
+                if response.status!=200 or int(response.headers.get('Content-Length',0))!=s['size'] or response.headers.get_content_type()!='video/webm':
+                    raise Refused('The reviewed source no longer matches its expected size or video type.')
+                with partial.open('xb') as out:
+                    while chunk:=response.read(256*1024):
+                        received+=len(chunk)
+                        if received>s['size'] or time.monotonic()-start>3600:raise Refused('Download exceeded its expected size or time limit.')
+                        out.write(chunk)
+                        if time.monotonic()-last>=1:self.update(received=received);last=time.monotonic()
+                    out.flush();os.fsync(out.fileno())
+            if received!=s['size']:raise Refused('Incomplete download; nothing imported.')
+            # Only a complete, fixed-size video is submitted to the existing sandboxed importer.
+            os.link(partial,final,follow_symlinks=False);partial.unlink()
+            job_id=str(uuid.uuid4())
+            if helper_request('POST','/track',{'ids':[job_id],'kind':'movie','confirm':True}).get('tracked') is not True:
+                raise Refused('The completed file is held in staging because tracking failed.')
+            atomic_json(marker_dir/(job_id+'.json'),{'ok':True,'folder':folder.name,'files':[final.name]})
+            self.update(status='importing',received=received)
+            tracker=self.helper_state/'tracked'/(job_id+'.json')
+            end=time.monotonic()+1800
+            while time.monotonic()<end:
+                try:
+                    data=json.loads(tracker.read_text())
+                    if data.get('status')=='imported':
+                        target=self.media/'movies'/base/final.name
+                        if target.is_file() and not target.is_symlink() and target.stat().st_size==s['size']:
+                            self.update(status='complete',message='Imported; waiting for Jellyfin metadata.',finished=int(time.time()))
+                            return
+                        raise Refused('Importer reported completion, but the library file was not verified.')
+                    if data.get('status') in ('held','failed'):raise Refused('The existing media importer held this file; check its status.')
+                except (OSError,ValueError):pass
+                time.sleep(3)
+            raise Refused('Import not yet confirmed. Check the existing importer before retrying.')
+        except (Refused,OSError,ValueError,http.client.HTTPException,HelperUnavailable,HelperRejected) as e:
+            self.update(status='error',error=str(e) if isinstance(e,Refused) else 'Download or import failed. No unverified file published by this service.')
+        finally:
+            partial.unlink(missing_ok=True)
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def answer(self,data,status=200):
+        body=json.dumps(data).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+    def do_GET(self):
+        if self.path=='/status':self.answer({'job':self.server.downloader.status()})
+        else:self.answer({'error':'Unknown action'},404)
+    def do_POST(self):
+        if self.path!='/start':self.answer({'error':'Unknown action'},404);return
+        try:
+            n=int(self.headers.get('Content-Length',0))
+            if not 0<n<=512:raise Refused('Invalid request.')
+            data=json.loads(self.rfile.read(n))
+            if not isinstance(data,dict) or set(data)!={'key','confirm'} or data['confirm'] is not True:raise Refused('Explicit download selection required.')
+            self.answer({'job':self.server.downloader.start(data['key'])},202)
+        except Refused as e:self.answer({'error':str(e)},400)
+        except (ValueError,TypeError,OSError):self.answer({'error':'Invalid request or staging unavailable.'},400)
+
+class Server(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):daemon_threads=True
+
+def request(method,route,data=None):
+    if (method,route) not in {('GET','/status'),('POST','/start')}:raise ValueError('Invalid action')
+    path=Path(os.environ.get('SCREENROOM_OPEN_SOCKET',SOCKET))
+    if not path.is_absolute() or not path.is_socket() or path.is_symlink():raise HelperUnavailable('Licensed download service is not installed.')
+    conn=LocalConnection(str(path))
+    try:
+        conn.request(method,route,body=json.dumps(data) if data is not None else None,headers={'Content-Type':'application/json'})
+        resp=conn.getresponse();body=resp.read(8193)
+        if len(body)>8192:raise ValueError()
+        value=json.loads(body)
+        if resp.status>=400:raise HelperRejected(str(value.get('error','Download rejected.'))[:250])
+        if not isinstance(value,dict):raise ValueError()
+        return value
+    except (OSError,http.client.HTTPException,ValueError):raise HelperUnavailable('Licensed download service is unavailable.') from None
+    finally:conn.close()
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    for param in ('media','state','staging','helper-state'):p.add_argument('--'+param,required=True,type=Path)
+    a=p.parse_args();os.umask(0o077)
+    worker=Downloader(a.media,a.state,a.staging,a.helper_state);sock=worker.state/'control.sock'
+    if sock.exists() and not sock.is_socket():raise RuntimeError('Refusing to replace non-socket')
+    sock.unlink(missing_ok=True)
+    with Server(str(sock),Handler) as server:
+        os.chmod(sock,0o600);server.downloader=worker;server.serve_forever()
