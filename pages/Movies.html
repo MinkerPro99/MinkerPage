@@ -58,8 +58,8 @@ button,a.button{border-radius:.6rem;min-height:39px;font-size:.87rem;padding:.47
 <section id="signin" class="signin" hidden><div class="eyebrow">Private library</div><h1>Sign in</h1><p class="sub">Use your MinkerCalendar account to open this library.</p>
 <form id="auth"><label>Username<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button id="login" class="primary" type="submit">Sign in</button></form><p class="status" id="auth-status" role="status"></p></section>
 <p id="loading" class="status" role="status">Checking your session…</p>
-<section id="app" hidden><div class="workspace-heading"><h1 id="view-title">Movies &amp; series</h1><div class="header-meta"><span id="helper-state" class="helper-state" hidden></span><span id="storage" class="library-size"></span></div></div>
-<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="stored" aria-pressed="true">On server</button><button type="button" data-view="discover" aria-pressed="false">Discover</button><button type="button" data-view="usenet" aria-pressed="false" aria-label="Usenet">Usenet</button></nav>
+<section id="app" hidden><div class="workspace-heading"><h1 id="view-title">Movies &amp; series</h1><div class="header-meta"><span id="jellyfin-state" class="helper-state" hidden></span><span id="helper-state" class="helper-state" hidden></span><span id="storage" class="library-size"></span></div></div>
+<nav class="gallery-nav" aria-label="Library view"><button type="button" data-view="stored" aria-pressed="true">Library</button><button type="button" data-view="usenet" aria-pressed="false" aria-label="Usenet">Usenet</button></nav>
 <div class="filters"><input id="search" class="search" type="search" placeholder="Search titles or series" aria-label="Search titles or series"><select id="type" aria-label="Media type"><option value="">All titles</option><option value="movie">Movies</option><option value="series">Series</option></select><button type="button" id="refresh">Refresh</button></div>
 <section id="download-tray" class="download-tray" aria-label="Download status" hidden><div class="tray-heading"><h2>Downloads <span class="queue-count" id="queue-count"></span></h2><span id="queue-speed" class="muted"></span></div><div id="queue-list"></div><p id="queue-health" class="status" role="status"></p></section><section id="usenet-panel" class="credits-panel" hidden><div id="tmdb-credit" class="credit" hidden><p>Artwork credits</p><a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer"><img width="70" id="tmdb-logo" loading="lazy" referrerpolicy="no-referrer" data-src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg" alt="TMDB"></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p><a href="https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg" target="_blank" rel="noopener noreferrer">Logo: Travis Bell, CC BY-SA 4.0</a></div></section><section id="helper-panel" class="helper-panel" hidden><div class="tray-heading"><h2>Library activity</h2><button class="ghost compact" id="dismiss-helper" type="button">Dismiss</button></div><p id="helper-status" role="status" class="status"></p><div id="helper-results"></div></section>
 <p id="gallery-meta" class="gallery-meta" role="status"></p>
@@ -117,7 +117,7 @@ function play(item){
 function button(text,click,primary=false){const b=el('button',text,primary?'primary':'');b.type='button';b.onclick=click;return b;}
 function httpsUrl(value){try{if(typeof value!=='string'||!value)return '';const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 function thumbnailUrl(value){
- if(typeof value==='string'&&/^\/api\/movies\/thumbnail\/[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(value))return value;
+ if(typeof value==='string'&&/^\/api\/movies\/(?:thumbnail|backdrop)\/[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(value))return value;
  return httpsUrl(value);
 }
 function artFor(item,commercial=false){
@@ -338,8 +338,8 @@ function openTitleDetail(item,body,record,opener){
  const dialog=$('#title-detail'),backdrop=$('#detail-backdrop'),poster=$('#detail-poster'),content=$('#detail-content');
  const existing=dialog.open;activeDetail={id:String(item.id),record,opener,item};
  backdrop.replaceChildren();poster.replaceChildren();content.replaceChildren();
- const url=thumbnailUrl(item.thumbnail);
- if(url){const img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';img.src=url;img.onerror=()=>img.remove();backdrop.append(img);}
+ const posterUrl=thumbnailUrl(item.thumbnail),url=thumbnailUrl(item.backdrop)||posterUrl;
+ if(url){const img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.decoding='async';img.src=url;img.onerror=()=>{if(posterUrl&&img.src!==new URL(posterUrl,location.href).href)img.src=posterUrl;else img.remove();};backdrop.append(img);}
  poster.append(artFor(item,item.commercial));const heading=body.querySelector('h2,h3');if(heading)heading.id='detail-title';
  content.append(body);record.renderActions(item);paintDetails(record,detailsCache.get(String(item.id))||{});
  if(!existing){dialog.showModal();document.body.classList.add('detail-open');$('#detail-close').focus();}
@@ -355,6 +355,7 @@ $('#title-detail').addEventListener('close',()=>{
  else document.querySelector('#library .poster-button')?.focus();
 });
 function localGroupKey(i){
+ if(typeof i.jellyfin_group==='string'&&i.jellyfin_group)return i.jellyfin_group;
  if(i.type==='series'&&i.series&&Number.isInteger(i.season)&&Number.isInteger(i.episode))return 'series|'+i.series.toLowerCase()+'|'+i.season+'|'+i.episode;
  if(i.type==='movie'&&i.year)return 'movie|'+i.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'')+'|'+i.year;
  return i.id;
@@ -485,6 +486,9 @@ async function refresh(){
   if(playingId&&!items.some(i=>String(i.id)===playingId&&i.stored))closePlayer();
   if(activeDetail?.item?.stored&&!items.some(i=>String(i.id)===activeDetail.id&&i.stored))closeTitleDetail();
   $('#storage').textContent=d.storage?bytes(d.storage.used)+' stored':'';
+  const jf=$('#jellyfin-state');jf.hidden=!d.jellyfin;
+  jf.textContent=d.jellyfin?.status==='ready'?'Jellyfin connected':d.jellyfin?.status==='not_configured'?'Jellyfin key needed':'Jellyfin metadata unavailable';
+  jf.dataset.ready=String(d.jellyfin?.status==='ready');
   showLibrary();list();showJobs();renderHelper();schedule();if(catalogView()&&!archiveLoaded&&!archiveLoading)loadArchive();return true;
  }catch(e){
   if(id!==generation||seq!==refreshSeq)return false;

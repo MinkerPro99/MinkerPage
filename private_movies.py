@@ -19,6 +19,7 @@ import movies_archive
 import movies_discovery
 import movies_usenet
 import movies_helper_client
+import movies_jellyfin
 import movies_posters
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
@@ -435,8 +436,13 @@ def create_movies_blueprint(get_db_connection=None):
         cookie_owner()
         try:
             root = _root()
-            items = [_public(root, item) for item in _library(root).values()]
-            return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root))
+            local = _library(root)
+            mapping,jellyfin_status=movies_jellyfin.snapshot(root)
+            matched=sum(id in mapping for id in local)
+            movies_jellyfin.enrich(local,mapping)
+            items = [_public(root, item) for item in local.values()]
+            return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root),
+                           jellyfin={"status":jellyfin_status,"matched":matched})
         except (OSError, RuntimeError):
             abort(503, description="Private media storage is unavailable")
 
@@ -448,6 +454,13 @@ def create_movies_blueprint(get_db_connection=None):
             item=_library(root).get(item_id)
             poster=item.get("poster_path") if item else None
             if not item:abort(404)
+            mapping,_=movies_jellyfin.snapshot(root)
+            art=mapping.get(item_id,{}).get("poster_ref")
+            if art:
+                try:
+                    data,typ=movies_jellyfin.image(root,art)
+                    return Response(data,mimetype=typ)
+                except (requests.RequestException,RuntimeError,ValueError):pass
             if not poster:
                 try:
                     data=base64.b64decode(movies_helper_client.request("GET","/preview/"+item_id).get("jpeg",""),validate=True)
@@ -473,6 +486,21 @@ def create_movies_blueprint(get_db_connection=None):
             return Response(data,mimetype=typ)
         except (requests.RequestException,RuntimeError,ValueError):
             abort(404,description="Artwork unavailable")
+
+    @bp.route("/backdrop/<item_id>")
+    def backdrop(item_id):
+        cookie_owner()
+        if not re.fullmatch(r"local-[0-9a-f]{32}",item_id):abort(404)
+        root=_root()
+        if item_id not in _library(root):abort(404)
+        mapping,_=movies_jellyfin.snapshot(root)
+        ref=mapping.get(item_id,{}).get("backdrop_ref")
+        if not ref:abort(404)
+        try:
+            data,typ=movies_jellyfin.image(root,ref,backdrop=True)
+            return Response(data,mimetype=typ)
+        except (requests.RequestException,RuntimeError,ValueError):
+            abort(404)
 
     @bp.route("/discover")
     def discover():
