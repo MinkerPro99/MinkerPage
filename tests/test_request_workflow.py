@@ -1,7 +1,7 @@
 """Exercise the actual Request -> worker -> validated importer -> library route
 with generated, openly licensed test-pattern bytes. No network transfer in tests."""
 import email.message,hashlib,io,json,os,pathlib,subprocess,tempfile,threading,time,unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from flask import Flask,request,jsonify
 import screenroom_open as o
 from screenroom_helper import Helper
@@ -49,7 +49,9 @@ class RequestWorkflow(unittest.TestCase):
             @app.route('/api/auth/me')
             def who_am_i():return jsonify(user={'username':'MinkerPro99'})
             app.register_blueprint(m.create_movies_blueprint());client=app.test_client()
-            with patch.dict(os.environ,{'MINKER_MOVIES_DIR':tmp}),patch.dict(o.SOURCES[key],overrides),patch.object(o,'request',side_effect=worker_api),patch.object(o.shutil,'disk_usage',return_value=o.shutil._ntuple_diskusage(100*o.GIB,0,100*o.GIB)),patch.object(o,'open_source',return_value=BytesResponse(data,mime)),patch.object(o,'helper_request',side_effect=helper_api),patch.object(o.time,'sleep',side_effect=tick),patch('screenroom_helper.shutil.which',return_value=None),patch.object(m.movies_jellyfin,'snapshot',return_value=({},'ready')),patch.object(m.movies_helper_client,'request',side_effect=inspect):
+            # Restrict the synthetic import tick to the downloader itself.
+            clock=Mock(wraps=time);clock.sleep.side_effect=tick
+            with patch.dict(os.environ,{'MINKER_MOVIES_DIR':tmp}),patch.dict(o.SOURCES[key],overrides),patch.object(o,'request',side_effect=worker_api),patch.object(o.shutil,'disk_usage',return_value=o.shutil._ntuple_diskusage(100*o.GIB,0,100*o.GIB)),patch.object(o,'open_source',return_value=BytesResponse(data,mime)),patch.object(o,'helper_request',side_effect=helper_api),patch.object(o,'time',clock),patch('screenroom_helper.shutil.which',return_value=None),patch.object(m.movies_jellyfin,'snapshot',return_value=({},'ready')),patch.object(m.movies_helper_client,'request',side_effect=inspect):
                 client.post('/api/movies/session',headers={'Authorization':'Bearer good'})
                 result=client.post('/api/movies/requests',headers={'Authorization':'Bearer good'},json={'key':key,'confirm':True,'acquire':True})
                 self.assertEqual(result.status_code,200);self.assertIn(result.json['requests'][0]['status'],('downloading','importing','indexing'))

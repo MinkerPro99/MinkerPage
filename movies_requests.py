@@ -1,4 +1,6 @@
-"""Private manual requests. Requests do not search sources, approve or initiate transfers."""
+"""Private requests with explicit reviewed-source submission and observed status.
+Browsing and reconciliation never start transfers; Seerr supplies metadata only.
+"""
 from __future__ import annotations
 import json, math, os, re, sqlite3, stat, time, uuid
 from contextlib import closing
@@ -7,11 +9,10 @@ import movies_tmdb_catalog
 import screenroom_open
 import movies_helper_client
 import movies_jellyfin
+import movies_providers
 
 KEY=re.compile(r'(movie|tv):([1-9][0-9]{0,11})')
 BASE='http://127.0.0.1:15055/api/v1'
-STATUS={1:'unknown',2:'pending',3:'processing',4:'partial',5:'available',6:'deleted'}
-REQUEST_STATUS={1:'pending approval',2:'approved',3:'declined'}
 
 def valid_key(key):
     return isinstance(key,str) and KEY.fullmatch(key) is not None
@@ -35,6 +36,8 @@ def database(root):
     c.execute('CREATE TABLE IF NOT EXISTS wanted (key TEXT NOT NULL, scope TEXT NOT NULL, card TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(key,scope))')
     c.execute('CREATE TABLE IF NOT EXISTS request_flow (key TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL, message TEXT NOT NULL, attempt TEXT NOT NULL, job_started INTEGER, updated INTEGER NOT NULL, PRIMARY KEY(key,scope))')
     c.execute('CREATE TABLE IF NOT EXISTS index_notice (key TEXT NOT NULL, job_started INTEGER NOT NULL, stage TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(key,job_started,stage))')
+    c.execute('CREATE TABLE IF NOT EXISTS usenet_selection (id TEXT PRIMARY KEY, key TEXT NOT NULL, expires INTEGER NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS usenet_transfer (key TEXT PRIMARY KEY, attempt TEXT NOT NULL, job_id TEXT, updated INTEGER NOT NULL)')
     return c
 
 def title_card(root,key):
@@ -68,9 +71,10 @@ def remove(root,key,season=None,episode=None):
     with closing(database(root)) as c,c:
         c.execute('DELETE FROM wanted WHERE key=? AND scope=?',(key,wanted))
         c.execute('DELETE FROM request_flow WHERE key=? AND scope=?',(key,wanted))
+        if not wanted:c.execute('DELETE FROM usenet_transfer WHERE key=?',(key,))
 
-ACTIVE={'starting','downloading','importing','indexing'}
-NO_REGISTERED='No reviewed authorized source is registered for this catalog identity. No search or download job was sent to Seerr, Radarr/Sonarr, the indexer or SABnzbd.'
+ACTIVE={'starting','queued','downloading','processing','importing','indexing'}
+NO_REGISTERED='No fixed reviewed source is registered for this catalog identity. This request did not submit a download. Use Find Usenet downloads to search the configured indexers separately.'
 QUALITY_MISMATCH='A reviewed source exists, but it does not meet the selected resolution or file-size preference. Change quality preferences and retry.'
 SOURCE_INELIGIBLE='The registered source is not verified as Full HD or higher. No download job was submitted.'
 def flow(root,key,wanted):
@@ -93,7 +97,8 @@ def rows(root):
                     reason='source_added';message='A reviewed source is now registered. Retry to check its eligibility.'
                 else:
                     reason='quality_mismatch';message=QUALITY_MISMATCH
-            result.append({'key':k,'scope':s,'card':json.loads(card),'created':created,'status':status,'reason':reason,'message':message or 'Select Start download to use the reviewed source.','updated':updated or created})
+            provider='usenet' if not s and c.execute('SELECT 1 FROM usenet_transfer WHERE key=?',(k,)).fetchone() else 'reviewed'
+            result.append({'key':k,'scope':s,'card':json.loads(card),'created':created,'status':status,'reason':reason,'message':message or 'Select Start download to use the reviewed source.','updated':updated or created,'provider':provider})
         return result
 
 def quality(value):
@@ -113,11 +118,17 @@ def start_reviewed(root,key,wanted,prefs=None,retry=False):
     """Only an explicit request can start the existing fixed-license downloader.
     No query, indexer, NZB selection, arbitrary URLs, or background acquisition.
     The worker's own atomic single-job lock is still authoritative."""
-    pref=quality(prefs);source=screenroom_open.source_info(key) if not wanted else None
+    pref=quality(prefs);source=movies_providers.REVIEWED.source(key,wanted)
+    with closing(database(root)) as c:
+        if not wanted and c.execute('SELECT 1 FROM usenet_transfer WHERE key=?',(key,)).fetchone():return
+        usenet_busy=c.execute("SELECT 1 FROM usenet_transfer t JOIN request_flow f ON f.key=t.key AND f.scope='' WHERE f.state IN ('starting','queued','downloading','processing','importing','unconfirmed') LIMIT 1").fetchone()
     attempt=uuid.uuid4().hex;now=int(time.time())
     existing=flow(root,key,wanted)
     if existing and existing[0] in ACTIVE and now-existing[4]<120:return
     if existing and existing[0]=='available':return
+    if usenet_busy:
+        _set(root,key,wanted,'blocked','A catalog Usenet transfer is active or unconfirmed. Check its outcome before starting another download.',attempt)
+        return
     rejection=None
     if not source:rejection=NO_REGISTERED
     elif source.get('resolution') not in ('1080p','1080p class','4K'):rejection=SOURCE_INELIGIBLE
@@ -132,25 +143,14 @@ def start_reviewed(root,key,wanted,prefs=None,retry=False):
         if previous and (not retry or previous[0]=='available' or (previous[0] in ACTIVE and now-previous[1]<120)):return
         c.execute('INSERT INTO request_flow VALUES (?,?,?,?,?,?,?) ON CONFLICT(key,scope) DO UPDATE SET state=excluded.state,message=excluded.message,attempt=excluded.attempt,job_started=NULL,updated=excluded.updated',(key,wanted,'starting','Approved source selected; starting download.',attempt,None,now))
     try:
-        result=screenroom_open.request('GET','/status')
-        supported=result.get('sources')
-        if isinstance(supported,list) and key not in supported:
-            _set(root,key,wanted,'blocked','The reviewed source is registered, but the downloader service needs its source registry update.',attempt,expected=attempt)
-            return
-        job=result.get('job') or {}
-        if not isinstance(job,dict):job={}
-        # Adopt an existing active transfer of this exact verified identity.
-        if job.get('status') in ('downloading','importing'):
-            if job.get('key')!=key:
-                _set(root,key,wanted,'blocked','Another download is running. Retry when it finishes.',attempt,expected=attempt);return
-        else:
-            result=screenroom_open.request('POST','/start',{'key':key,'confirm':True})
-            job=result.get('job') or {}
-        if not isinstance(job,dict) or job.get('key')!=key or type(job.get('started')) is not int or job.get('status') not in ('downloading','importing','complete','error'):
-            raise movies_helper_client.HelperUnavailable('Download start not confirmed.')
+        job=movies_providers.REVIEWED.start(key)
         _set(root,key,wanted,{'complete':'indexing','error':'failed'}.get(job['status'],job['status']),str(job.get('error') or job.get('message') or '')[:250],attempt,job['started'],expected=attempt)
-    except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected) as exc:
-        _set(root,key,wanted,'failed',str(exc)[:250]+' Check the library before retrying.',attempt,expected=attempt)
+    except movies_providers.ProviderBlocked as exc:
+        _set(root,key,wanted,'blocked',str(exc),attempt,expected=attempt)
+    except movies_helper_client.HelperUnavailable:
+        _set(root,key,wanted,'unconfirmed','Downloader response unavailable; submission or transfer outcome is not confirmed. Check the library before retrying.',attempt,expected=attempt)
+    except movies_helper_client.HelperRejected:
+        _set(root,key,wanted,'blocked','Downloader rejected the request. Check the library and worker before retrying.',attempt,expected=attempt)
 
 def reconcile(root,job,available,worker_ready=True):
     """Record observed states only. No acquisition starts here."""
@@ -164,21 +164,22 @@ def reconcile(root,job,available,worker_ready=True):
                 continue
             if state=='available':
                 c.execute('DELETE FROM request_flow WHERE key=? AND scope=?',(key,s));continue
-            if state not in ACTIVE:continue
+            if not s and c.execute('SELECT 1 FROM usenet_transfer WHERE key=?',(key,)).fetchone():continue
+            if state not in ACTIVE|{'unconfirmed'}:continue
             if not worker_ready:
                 if updated is not None and now-updated>=120:
-                    c.execute('UPDATE request_flow SET state=?,message=?,updated=? WHERE key=? AND scope=? AND attempt=?',('failed','Downloader unavailable; the transfer outcome is not confirmed. Check before retrying.',now,key,s,attempt))
+                    c.execute('UPDATE request_flow SET state=?,message=?,updated=? WHERE key=? AND scope=? AND attempt=?',('unconfirmed','Downloader unavailable; the transfer outcome is not confirmed. Check before retrying.',now,key,s,attempt))
                 continue
-            if isinstance(job,dict) and job.get('key')==key and type(job.get('started')) is int and (job['started']==started or state=='starting' and started is None and job['started']>=updated-5):
+            if not s and isinstance(job,dict) and job.get('key')==key and type(job.get('started')) is int and (job['started']==started or state=='starting' and started is None and job['started']>=updated-5):
                 new={'downloading':'downloading','importing':'importing','complete':'indexing','error':'failed'}.get(job.get('status'))
                 if new:
                     if new=='indexing' and type(job.get('finished')) is int and now-job['finished']>180:
-                        new='failed';job={**job,'message':'Import completed but verified library metadata is still missing. Check Jellyfin before retrying.'}
+                        job={**job,'message':'Import reported complete; verified local library metadata is still missing. Check the helper and Jellyfin. No new transfer was started.'}
                     message=str(job.get('error') or job.get('message') or {'downloading':'Receiving verified-source video.','importing':'Verifying and importing the completed file.','indexing':'Download imported; checking library metadata.','failed':'Download failed.'}[new])[:250]
                     c.execute('UPDATE request_flow SET state=?,message=?,job_started=?,updated=? WHERE key=? AND scope=? AND attempt=?',(new,message,job['started'],now,key,s,attempt))
                     continue
             if updated is not None and now-updated>=120:
-                c.execute('UPDATE request_flow SET state=?,message=?,updated=? WHERE key=? AND scope=? AND attempt=?',('failed','Transfer status no longer confirmed. Check the library before retrying.',now,key,s,attempt))
+                c.execute('UPDATE request_flow SET state=?,message=?,updated=? WHERE key=? AND scope=? AND attempt=?',('unconfirmed','Transfer status no longer confirmed. Check the library before retrying.',now,key,s,attempt))
 
 def claim_notice(root,key,started,stage):
     # One notification per exact completed request/job/stage, globally
@@ -244,14 +245,7 @@ def seerr_status(root,key):
                 for b in r.iter_content(32768):
                     buf.extend(b)
                     if len(buf)>2*1024*1024:raise RuntimeError('Response too large')
-        d=json.loads(buf)
-        if not isinstance(d,dict) or d.get('id')!=int(identifier):raise ValueError('Identity mismatch')
-        info=d.get('mediaInfo') or {}
-        if not isinstance(info,dict) or (info and info.get('tmdbId')!=int(identifier)):raise ValueError('Identity mismatch')
-        out=[]
-        for row in (info.get('requests') or [])[:50]:
-            if not isinstance(row,dict) or type(row.get('id')) is not int or row['id']<=0 or row.get('status') not in REQUEST_STATUS:continue
-            out.append({'id':row['id'],'status':REQUEST_STATUS[row['status']]})
-        return {'configured':True,'key':key,'status':STATUS.get(info.get('status'),'unknown'),'requests':out}
+        projection=movies_providers.seerr_projection(json.loads(buf),kind,int(identifier))
+        return {'configured':True,'key':key,**projection}
     except (requests.RequestException,RuntimeError,ValueError,TypeError,AttributeError):
         return {'configured':True,'key':key,'status':'unavailable','requests':[]}

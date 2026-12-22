@@ -18,6 +18,7 @@ import requests
 import movies_archive
 import movies_discovery
 import movies_usenet
+import movies_usenet_requests
 import movies_helper_client
 import movies_jellyfin
 import movies_tmdb_catalog
@@ -485,6 +486,7 @@ def create_movies_blueprint(get_db_connection=None):
             try:
                 latest=open_jobs[0] if open_jobs else None
                 movies_requests.reconcile(root,latest,available,worker_ready=open_ready)
+                movies_usenet_requests.reconcile(root)
                 if latest and latest.get("status")=="complete" and screenroom_open.source_info(latest.get("key")):
                     key=latest["key"];source=screenroom_open.source_info(key)
                     relative=screenroom_open.relative_path(key);local_id="local-"+hashlib.sha256(relative.encode()).hexdigest()[:32]
@@ -746,6 +748,30 @@ def create_movies_blueprint(get_db_connection=None):
             return jsonify(movies_helper_client.request("POST","/delete",{"id":item_id,"confirm":True}))
         except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected) as exc:
             abort(503,description=str(exc))
+
+    @bp.route("/requests/usenet/search", methods=["POST"])
+    def catalog_usenet_search():
+        write_owner()
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or set(payload)!={'key','quality'}:abort(400)
+        try:
+            return jsonify(movies_usenet_requests.search(_root(),payload['key'],payload['quality']))
+        except ValueError as exc:abort(400,description=str(exc))
+        except movies_usenet.BridgeError as exc:abort(503,description=str(exc))
+        except (OSError,RuntimeError,sqlite3.Error,TypeError):abort(503,description='Catalog release search unavailable.')
+
+    @bp.route("/requests/usenet/download", methods=["POST"])
+    def catalog_usenet_download():
+        write_owner()
+        payload=request.get_json(silent=True)
+        if not isinstance(payload,dict) or set(payload)!={'key','id','confirm'} or payload['confirm'] is not True:abort(400)
+        try:
+            root=_root()
+            movies_usenet_requests.submit(root,payload['key'],payload['id'])
+            return jsonify(requests=movies_requests.rows(root))
+        except ValueError as exc:abort(400,description=str(exc))
+        except movies_usenet.BridgeError as exc:abort(503,description=str(exc))
+        except (OSError,RuntimeError,sqlite3.Error,TypeError):abort(503,description='Submission outcome unavailable. Check SABnzbd before retrying.')
 
     @bp.route("/usenet/search", methods=["POST"])
     def usenet_search():

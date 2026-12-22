@@ -237,3 +237,101 @@ restart `screenroom-open` only when no transfer is running. The existing
 helper's disk reserve, file checks and antivirus limits remain unchanged;
 if its optional antivirus refuses large files, the file remains held instead
 of bypassing the scan. This new title is not offered by an older worker.
+
+### Provider boundary and observed request states
+
+`movies_providers.SourceProvider` defines the source lookup and explicit start
+boundary. The sole configured implementation is `ReviewedSourceProvider`, which
+uses the existing fixed registry and Unix-socket worker. The request layer still
+checks quality before submission, persists attempts and requires explicit retry.
+The separate, explicit catalog Usenet flow described below uses the existing
+SABnzbd bridge. There is no arbitrary URL input, new fixed source entry, Seerr
+request creation or Radarr/Sonarr acquisition integration. Metadata availability
+alone remains insufficient to grant playback.
+
+`unconfirmed` means the worker response or outcome could not be confirmed. It is
+not a confirmed download failure. A returning job with the same catalog key and
+recorded start timestamp can restore its observed state; a stale or unrelated job
+cannot. If submission timed out before a job timestamp was received, the outcome
+remains unconfirmed until verified local media appears or the owner explicitly
+retries. Retry consults the worker and adopts an existing active exact-title job.
+Only an explicit worker error becomes `failed`. Completed imports waiting longer
+than three minutes remain `indexing` with a diagnostic message rather than being
+marked failed. No timeout starts a new transfer.
+
+Seerr status is a separate, allowlisted metadata projection. Its title ID, TMDB
+identity and media type (when present) must agree. Approval, processing and even
+Seerr availability do not modify Screenroom transfer state or grant playback.
+Verified local media remains authoritative, including files imported independently
+of a reviewed-source request. Series availability is matched to exact episodes;
+one episode does not establish completion of a season or entire series.
+
+The registry, owner authentication, service units, media mount permissions and
+metadata-only indexing notifications retain their existing behavior. The helper
+adds a read-only exact import-status endpoint, without changing media publication.
+Tests in
+`tests/test_movies_providers.py` exercise provider contracts and real SQLite state
+transitions without acquiring media. On Windows only, they substitute an
+unusable Unix-server base class at import time and inject the SQLite connection
+factory; this does not test Linux permissions, sockets, FFmpeg or end-to-end import.
+Run the existing Linux workflow and authentication suites before deployment.
+
+### Explicit catalog Usenet downloads
+
+Open a movie in the catalog and select **Find Usenet downloads**. This searches
+the indexers already configured in SABnzbd, using the server-cached title/year.
+It does not download anything. Choose **Download selected release**, check its
+title/year/language, and explicitly confirm. This is separate from the fixed
+reviewed-source Request button. TV requests retain their existing behavior;
+catalog Usenet selection currently supports movies only.
+
+The recommended initial stack is the existing NZBNest indexer, SABnzbd 5.2 and
+configured Usenet provider (Frugal in the handover). NZBNest advertises Newznab
+compatibility; SABnzbd exposes `nzbsearch`, `addfile` and exact `nzo_ids` queue and
+history filters. No new subscription or Arr/Prowlarr container is required by this
+implementation. Actual account access, retention and release completeness must
+still be verified on the host. References:
+
+- https://nzbnest.com/
+- https://sabnzbd.org/wiki/configuration/5.2/api
+
+The existing private `usenet-settings.json` supplies the SAB API key and approved
+HTTPS indexer hosts. Indexer credentials stay in SABnzbd. No additional credential
+file or browser-side key is introduced. Search results are bounded by the existing
+8 GiB cap, non-password-protected selection, matching title/year and explicit
+1080p/2160p labels, plus the owner's quality preferences. These labels filter
+candidates only; they are not proof of identity, actual resolution or playback.
+Unsupported or differently named releases may be omitted. No language is guessed.
+
+The two owner-bearer/JSON routes are `POST /api/movies/requests/usenet/search`
+(`key`, `quality`) and `POST /api/movies/requests/usenet/download`
+(`key`, opaque `id`, `confirm:true`). Selection IDs expire after ten minutes and
+are tied to the catalog key in private SQLite storage. Download URLs never reach
+the browser. A consumed selection is never automatically resubmitted. An ambiguous
+SAB response remains `unconfirmed` and blocks another catalog submission until
+the owner checks the outcome and explicitly resolves the request.
+
+Requests retain the exact SAB job ID. Read-only polling separates queued/paused,
+downloading, processing, importing, indexing, failed, held and unconfirmed states.
+It queries exact queue/history IDs rather than assuming that a disappearing job
+completed. The helper's new `GET /imports/<job-id>` endpoint returns only sanitized
+status and local IDs. No download progress, Seerr approval or imported filename
+creates a TMDB match. Existing Jellyfin-to-local metadata mapping and actual
+verified file availability remain authoritative. Normal library watchers provide
+indexing for Usenet imports; additional Seerr acquisition calls are not made.
+
+Before catalog submission, the helper must advertise `importTracking:true` and
+`autoImport:true`, and SAB must offer `screenroom-complete.py`. Otherwise the
+request is blocked before fetching/submitting the NZB. After deployment approval,
+the separately installed `/usr/local/lib/screenroom_helper.py` must therefore be
+updated from this version and restarted while idle. Deploying the website alone
+does not update that host copy. Existing units, read-only reader mounts, staging
+validation, antivirus holds, disk reserves and helper-only publication stay intact.
+In particular, the existing antivirus limit can hold files over 2 GiB when ClamAV
+is installed; this integration does not bypass that check.
+
+`tests/test_catalog_usenet.py` covers mocked-service HTTP authorization, selection,
+submission, persistence and status handling. Its Windows import substitutes and
+mocked lock do not verify POSIX locking, filesystem ownership or real media import.
+Run the Linux Screenroom suites before merging/deploying, then verify a small
+permitted file end-to-end. No live download or deployment is part of local testing.
