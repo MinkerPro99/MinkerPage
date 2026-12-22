@@ -92,6 +92,17 @@ class Tests(unittest.TestCase):
             r=self.client.get('/api/movies/usenet/queue')
             self.assertEqual(r.status_code,200);row=r.json['items'][0];self.assertEqual(row['id'],'12345678-1234-4abc-8def-123456789abc');self.assertEqual(row['progress'],34.2);self.assertEqual(row['eta'],'0:01:02');self.assertEqual(r.json['speedBytes'],1048576);self.assertNotIn('not-public',r.get_data(as_text=True))
 
+    def test_history_failure_reason_sanitized(self):
+        def finished(key,mode,fields=None,nzb=None):
+            if mode=='queue':return {'queue':{'slots':[]}}
+            if mode=='history':return {'history':{'slots':[{'nzo_id':'12345678-1234-4abc-8def-123456789abc','status':'Failed','fail_message':'Abgebrochen - https://sabnzbd.org/not-complete secret-example'}]}}
+            raise AssertionError(mode)
+        self.client.post('/api/movies/session',headers=self.headers)
+        with patch.object(u,'sab',side_effect=finished):
+            r=self.client.get('/api/movies/usenet/queue');self.assertEqual(r.status_code,200)
+            self.assertEqual(r.json['items'],[]);self.assertEqual(r.json['recent'][0]['status'],'Failed')
+            self.assertIn('Incomplete data',r.json['recent'][0]['reason']);self.assertNotIn('secret-example',r.get_data(as_text=True))
+
     def test_unconfigured(self):
         (self.root/'usenet-settings.json').unlink()
         with patch.object(u,'sab') as sab:

@@ -294,6 +294,9 @@ def queue_status(root):
         history={} if items else sab(key,'history',{'limit':8}).get('history',{})
         for row in history.get('slots',[])[:8]:
             if isinstance(row,dict) and public_job_id(row.get('nzo_id')):
-                recent.append({'id':public_job_id(row['nzo_id']),'status':str(row.get('status') or '')[:40]})
+                status=str(row.get('status') or '')[:40]
+                failure=str(row.get('fail_message') or '').lower()
+                reason='Incomplete data: SABnzbd could not reconstruct the file.' if 'sabnzbd.org/not-complete' in failure else 'SABnzbd did not complete the transfer.' if status.lower() in ('failed','aborted','deleted') else ''
+                recent.append({'id':public_job_id(row['nzo_id']),'status':status,'reason':reason})
     except (BridgeError,ValueError,AttributeError,TypeError):pass
     return {'items':items,'speedBytes':round(speed*1024) if speed is not None else None,'recent':recent}
