@@ -48,7 +48,7 @@ def clean(value,limit=180):
 def guid(value):
     return value if isinstance(value,str) and GUID.fullmatch(value) else None
 
-def metadata(row,source):
+def metadata(row,source,series_catalog=None):
     kind=row.get('Type')
     jid=guid(row.get('Id'))
     if not jid or kind not in ('Movie','Episode'):return {}
@@ -65,10 +65,13 @@ def metadata(row,source):
         if type(season) is int and 0<=season<=999:result['season']=season
         if type(episode) is int and 0<=episode<=9999:result['episode']=episode
         if sid and 'season' in result and 'episode' in result:result['jellyfin_group']=f'episode:{sid}:{season}:{episode}'
+        tmdb=(series_catalog or {}).get(sid)
+        if tmdb:result['catalog_key']='tv:'+tmdb
     else:
         ids=row.get('ProviderIds') if isinstance(row.get('ProviderIds'),dict) else {}
         tmdb=str(ids.get('Tmdb') or '');imdb=str(ids.get('Imdb') or '')
         result['jellyfin_group']='movie:tmdb:'+tmdb if re.fullmatch(r'\d{1,12}',tmdb) else 'movie:imdb:'+imdb if re.fullmatch(r'tt\d{5,15}',imdb) else 'movie:jellyfin:'+jid
+        if re.fullmatch(r'\d{1,12}',tmdb):result['catalog_key']='movie:'+tmdb
     streams=source.get('MediaStreams') if isinstance(source,dict) else None
     if isinstance(streams,list):
         for v in streams:
@@ -87,13 +90,19 @@ def metadata(row,source):
 
 def map_items(rows):
     result={}
+    series_catalog={}
+    for row in rows:
+        if not isinstance(row,dict) or row.get('Type')!='Series':continue
+        id=guid(row.get('Id'));ids=row.get('ProviderIds') if isinstance(row.get('ProviderIds'),dict) else {}
+        tmdb=str(ids.get('Tmdb') or '')
+        if id and re.fullmatch(r'\d{1,12}',tmdb):series_catalog[id]=tmdb
     for row in rows:
         if not isinstance(row,dict) or row.get('Type') not in ('Movie','Episode') or row.get('IsPlaceHolder') is True or row.get('IsMissing') is True:continue
         sources=row.get('MediaSources') if isinstance(row.get('MediaSources'),list) else []
         valid=[s for s in sources if isinstance(s,dict) and local_id(s.get('Path'))]
         if not valid and local_id(row.get('Path')):valid=[row]
         for source in valid:
-            id=local_id(source.get('Path'));info=metadata(row,source)
+            id=local_id(source.get('Path'));info=metadata(row,source,series_catalog)
             if id and info:result.setdefault(id,info)
     return result
 
@@ -108,7 +117,7 @@ def snapshot(root):
         try:
             begin=time.monotonic()
             for offset in range(0,3000,250):
-                raw,_=get(token,'/Items',{'Recursive':'true','IncludeItemTypes':'Movie,Episode','Fields':'Path,Overview,ProviderIds,MediaSources,MediaStreams','EnableImages':'true','EnableUserData':'false','StartIndex':offset,'Limit':250},5*1024**2)
+                raw,_=get(token,'/Items',{'Recursive':'true','IncludeItemTypes':'Movie,Episode,Series','Fields':'Path,Overview,ProviderIds,MediaSources,MediaStreams','EnableImages':'true','EnableUserData':'false','StartIndex':offset,'Limit':250},5*1024**2)
                 data=json.loads(raw);rows=data.get('Items')
                 if not isinstance(rows,list):raise ValueError('Invalid metadata response')
                 items.extend(rows[:250])

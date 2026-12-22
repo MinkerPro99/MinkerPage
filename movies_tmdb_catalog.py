@@ -1,0 +1,116 @@
+"""Bounded, owner-only TMDB metadata catalogue. No media source search or downloads."""
+from __future__ import annotations
+import json,os,re,sqlite3,stat,time
+from contextlib import closing
+import requests
+import movies_posters
+
+BASE='https://api.themoviedb.org/3'
+IMAGE='https://image.tmdb.org/t/p/'
+ALLOWED={'/search/movie','/search/tv','/discover/movie','/discover/tv','/configuration'}
+TTL=900
+PAGE_SIZE=20
+
+def clean(value,limit=180):
+    return ' '.join(value.split())[:limit] if isinstance(value,str) else ''
+
+def api(token,path,params):
+    if path not in ALLOWED:raise ValueError('Unsupported metadata request')
+    with requests.Session() as sess:
+        sess.trust_env=False
+        with sess.get(BASE+path,params=params,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},timeout=(3,7),stream=True,allow_redirects=False) as response:
+            if response.status_code!=200:raise RuntimeError('TMDB metadata unavailable')
+            data=bytearray()
+            for chunk in response.iter_content(32768):
+                data.extend(chunk)
+                if len(data)>2*1024*1024:raise RuntimeError('TMDB response too large')
+            result=json.loads(data)
+            if not isinstance(result,dict):raise ValueError('Invalid metadata')
+            return result
+
+def database(root):
+    path=root/'tmdb-catalog.sqlite3'
+    fd=os.open(path,os.O_CREAT|os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        meta=os.fstat(fd)
+        if not stat.S_ISREG(meta.st_mode) or meta.st_uid!=os.geteuid() or meta.st_mode&0o077:
+            raise RuntimeError('Catalogue cache unavailable')
+    finally:os.close(fd)
+    conn=sqlite3.connect(path,timeout=3)
+    conn.execute('CREATE TABLE IF NOT EXISTS pages (key TEXT PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS titles (id TEXT PRIMARY KEY, data TEXT NOT NULL, touched INTEGER NOT NULL)')
+    return conn
+
+def cached(root,cache_key,loader,ttl,title_records=False):
+    now=int(time.time())
+    try:
+        with closing(database(root)) as conn:
+            row=conn.execute('SELECT data FROM pages WHERE key=? AND expires>=?',(cache_key,now)).fetchone()
+            if row:return json.loads(row[0])
+    except (sqlite3.Error,OSError,RuntimeError,ValueError):pass
+    data=loader()
+    try:
+        with closing(database(root)) as conn,conn:
+            conn.execute('INSERT INTO pages VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data,expires=excluded.expires',(cache_key,json.dumps(data,separators=(',',':')),now+ttl))
+            if title_records:
+                conn.executemany('INSERT INTO titles VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,touched=excluded.touched',[(r['catalog_key'],json.dumps(r,separators=(',',':')),now) for r in data['items']])
+                conn.execute('DELETE FROM titles WHERE touched<?',(now-7*86400,))
+                conn.execute('DELETE FROM titles WHERE id IN (SELECT id FROM titles ORDER BY touched DESC LIMIT -1 OFFSET 10000)')
+            conn.execute('DELETE FROM pages WHERE expires<?',(now,))
+            conn.execute('DELETE FROM pages WHERE key IN (SELECT key FROM pages ORDER BY expires DESC LIMIT -1 OFFSET 200)')
+    except (sqlite3.Error,OSError,RuntimeError,ValueError):pass
+    return data
+
+def images(root,token):
+    def load():
+        img=api(token,'/configuration',{}).get('images',{})
+        if img.get('secure_base_url')!=IMAGE:raise ValueError('Unknown image origin')
+        posters=img.get('poster_sizes',[]);backs=img.get('backdrop_sizes',[])
+        return {'poster':'w500' if 'w500' in posters else 'w500','backdrop':'w1280' if 'w1280' in backs else 'w1280'}
+    try:return cached(root,'configuration',load,86400)
+    except (requests.RequestException,RuntimeError,ValueError,TypeError,AttributeError):
+        # Documented TMDB CDN formats; metadata lookup remains available during configuration outages.
+        return {'poster':'w500','backdrop':'w1280'}
+
+def image_url(path,size):
+    if size not in ('w500','w1280','original'):return None
+    if not isinstance(path,str) or not re.fullmatch(r'/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)',path,re.I):return None
+    return IMAGE+size+path
+
+def card(row,kind,sizes):
+    if not isinstance(row,dict) or row.get('adult') is True:return None
+    identifier=row.get('id');title=clean(row.get('title' if kind=='movie' else 'name'))
+    if type(identifier) is not int or not 0<identifier<10**12 or not title:return None
+    year=clean(row.get('release_date' if kind=='movie' else 'first_air_date'),4)
+    return {'id':f'catalog-{kind}-{identifier}','catalog_key':f'{kind}:{identifier}','title':title,
+            'type':'movie' if kind=='movie' else 'series','year':year if re.fullmatch(r'\d{4}',year) else None,
+            'description':clean(row.get('overview'),1200),'thumbnail':image_url(row.get('poster_path'),sizes['poster']),
+            'backdrop':image_url(row.get('backdrop_path'),sizes['backdrop']),'source':'TMDB',
+            'source_link':'https://www.themoviedb.org','stored':False,'downloadable':False,'managed':False}
+
+def search(root,query,kind,page):
+    token=movies_posters.token(root)
+    if not token:return {'items':[],'total':0,'page':1,'pageSize':PAGE_SIZE,'hasMore':False,'configured':False}
+    if kind not in ('all','movie','series') or not 1<=page<=500:raise ValueError('Invalid search')
+    query=clean(query,100);sizes=images(root,token);types=('movie','tv') if kind=='all' else (('movie',) if kind=='movie' else ('tv',))
+    items=[];total=0;more=False;failures=0
+    for media in types:
+        def load(media=media):
+            path=('/search/' if query else '/discover/')+media
+            params={'page':page,'language':'en-US','include_adult':'false'}
+            if query:params['query']=query
+            else:params['sort_by']='popularity.desc'
+            data=api(token,path,params);rows=data.get('results',[])
+            if not isinstance(rows,list):raise ValueError('Invalid catalogue results')
+            found=[];seen=set()
+            for r in rows[:PAGE_SIZE]:
+                c=card(r,media,sizes)
+                if c and c['catalog_key'] not in seen:found.append(c);seen.add(c['catalog_key'])
+            return {'items':found,'total':max(0,int(data.get('total_results') or 0)),
+                    'hasMore':page<min(500,max(0,int(data.get('total_pages') or 0)))}
+        try:
+            data=cached(root,json.dumps(['page',media,query.casefold(),page]),load,TTL,title_records=True)
+            items.extend(data['items']);total+=data['total'];more=more or data['hasMore']
+        except (requests.RequestException,RuntimeError,ValueError,TypeError,KeyError,AttributeError):failures+=1
+    if failures==len(types):raise RuntimeError('TMDB catalogue unavailable')
+    return {'items':items,'total':total,'page':page,'pageSize':PAGE_SIZE*len(types),'hasMore':more,'configured':True,'partial':failures>0}

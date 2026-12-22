@@ -20,6 +20,7 @@ import movies_discovery
 import movies_usenet
 import movies_helper_client
 import movies_jellyfin
+import movies_tmdb_catalog
 import movies_posters
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
@@ -501,6 +502,17 @@ def create_movies_blueprint(get_db_connection=None):
             return Response(data,mimetype=typ)
         except (requests.RequestException,RuntimeError,ValueError):
             abort(404)
+
+    @bp.route("/catalog")
+    def catalog():
+        cookie_owner()
+        page=max(1,min(500,request.args.get("page",1,type=int)))
+        kind=request.args.get("type","all")
+        if kind not in ("all","movie","series"):abort(400)
+        try:
+            return jsonify(movies_tmdb_catalog.search(_root(),request.args.get("q",""),kind,page))
+        except (requests.RequestException,RuntimeError,ValueError,TypeError):
+            abort(503,description="TMDB catalogue temporarily unavailable")
 
     @bp.route("/discover")
     def discover():
