@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<title>Business workspace</title>
+<style>
+:root{color-scheme:dark;--bg:#101218;--surface:#171b24;--card:#1d2330;--stroke:#2a3142;--text:#eef3fc;--muted:#9ca8bc;--mint:#8ae7c7;--accent:#9b9bfa;--red:#ffa7a5;font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;color:var(--text);min-height:100vh;background:radial-gradient(ellipse at 90% -20%,#29324799,transparent 55%),var(--bg)}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}button,input,select,textarea{border:1px solid var(--stroke);border-radius:10px;background:var(--surface);padding:.68rem .9rem}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--mint);outline-offset:3px}button:hover:not(:disabled){border-color:var(--accent)}button.primary{background:var(--mint);color:#102b25;font-weight:750;border-color:var(--mint)}button.small{padding:.4rem .65rem;font-size:.83rem}button.danger{color:var(--red)}a{color:var(--muted)}[hidden]{display:none!important}.shell{max-width:1280px;margin:auto;padding:clamp(16px,3vw,42px)}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:36px}.brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:.025em}.mark{display:grid;place-items:center;border:1px solid #84d9bf55;background:#8ae7c71a;border-radius:12px;width:34px;height:34px;font-size:19px;color:var(--mint)}.top a{text-decoration:none;font-size:.9rem}.top-actions{display:flex;align-items:center;gap:.55rem}.login{max-width:405px;margin:12vh auto 0;background:var(--surface);padding:30px;border:1px solid var(--stroke);border-radius:22px;box-shadow:0 22px 55px #0005}.login h1{font-size:1.7rem;margin:.4rem 0}.login p{color:var(--muted)}.login button{width:100%;margin-top:.65rem}.label{display:grid;gap:6px;margin:12px 0;font-size:.85rem;font-weight:600;color:var(--muted)}.label input,.label textarea,.label select{color:var(--text);width:100%;min-width:0}.notice{min-height:1.5rem;color:var(--mint);font-size:.9rem}.notice.error{color:var(--red)}.eyebrow{font-size:.72rem;text-transform:uppercase;color:var(--mint);letter-spacing:.16em;font-weight:750}.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px}.hero h1{font-size:clamp(1.75rem,4vw,2.9rem);letter-spacing:-.045em;margin:.2rem 0}.hero p{color:var(--muted);margin:0}.grid{display:grid;gap:16px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}.box{background:linear-gradient(145deg,#1d2330,#171b24);border:1px solid var(--stroke);border-radius:17px;padding:20px;min-width:0}.box .title{font-weight:650;color:var(--muted);font-size:.9rem}.metric strong{display:block;font-size:clamp(1.3rem,2.6vw,2rem);letter-spacing:-.05em;margin:.35rem 0}.metric span{font-size:.82rem;color:var(--muted)}.good{color:var(--mint)}.goal{grid-template-columns:1.7fr 1fr;margin-bottom:18px}.goal h2,.section-head h2{font-size:1.1rem;margin:0}.goal p{color:var(--muted);margin:.35rem 0}.goal strong{color:var(--mint)}.track{height:11px;background:#0d1119;border-radius:12px;overflow:hidden;margin:20px 0 10px}.bar{height:100%;border-radius:12px;background:linear-gradient(90deg,#54c9b7,#abefdb);transition:width .3s}.goal-foot{display:flex;justify-content:space-between;gap:12px;font-size:.82rem;color:var(--muted)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.workspace{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}.stack{display:grid;gap:16px}.kanban{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:12px 0 18px}.stage{border:1px solid var(--stroke);border-radius:11px;padding:.6rem .45rem;background:#11151d;min-width:0}.stage span{font-size:.77rem;color:var(--muted);display:block;overflow-wrap:anywhere}.stage strong{display:block;font-size:1.3rem}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:9px;font-size:.85rem}th,td{text-align:left;padding:12px 7px;border-bottom:1px solid var(--stroke);vertical-align:middle}th{color:var(--muted);font-weight:650;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase}td:first-child{min-width:124px;overflow-wrap:anywhere}td:nth-child(3),td:nth-child(4){white-space:nowrap}.sub{display:block;color:var(--muted);font-size:.76rem;margin-top:.2rem}.pill{display:inline-block;background:#a6b4d514;border:1px solid #a6b4d530;padding:.18rem .45rem;border-radius:99px;font-size:.73rem;white-space:nowrap}.pill.live,.pill.Won{color:var(--mint);background:#8ae7c714;border-color:#8ae7c744}.pill.pending,.pill.Waiting,.pill.Proposal{color:#eacc8e}.pill.Lost{color:var(--red)}.line{padding:12px 0;border-bottom:1px solid var(--stroke);display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.line:last-child{border-bottom:0}.line strong{display:block;font-size:.88rem;overflow-wrap:anywhere}.line p{margin:.3rem 0;color:var(--muted);font-size:.78rem;overflow-wrap:anywhere}.line .price{font-size:.9rem;font-weight:750;white-space:nowrap;text-align:right}.empty{padding:22px 10px;border:1px dashed var(--stroke);border-radius:12px;text-align:center;color:var(--muted);font-size:.88rem}dialog{width:min(92vw,515px);max-height:90dvh;background:var(--surface);color:var(--text);border:1px solid var(--stroke);box-shadow:0 18px 70px #0009;border-radius:18px;padding:24px;overflow:auto}dialog::backdrop{background:#070a11cf;backdrop-filter:blur(5px)}dialog h2{margin:0 0 14px}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:20px}.dialog-actions .danger{margin-right:auto}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.form-grid .wide{grid-column:1/-1}footer{text-align:center;color:var(--muted);font-size:.77rem;margin-top:28px}.sr{position:absolute;width:1px;height:1px;clip:rect(0,0,0,0);overflow:hidden}
+@media(max-width:900px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{grid-template-columns:1fr}.goal{grid-template-columns:1fr 1fr}}@media(max-width:560px){.shell{padding:14px}.top{margin-bottom:22px}.top-actions a{display:none}.brand{font-size:.84rem}.box{padding:14px}.metrics{gap:8px}.goal{grid-template-columns:1fr;gap:8px}.hero{align-items:flex-start;flex-direction:column}.top-actions button{padding:.5rem}.kanban{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.stage span{font-size:.63rem}.stage strong{font-size:1.05rem}.stage{padding:.4rem .25rem}.section-head h2{font-size:1rem}.form-grid{grid-template-columns:1fr}.table-wrap{margin:0 -3px}.metric strong{font-size:1.3rem}.metric .title{font-size:.8rem}.metric span{font-size:.72rem}.table-wrap{overflow:visible}table,tbody{display:block}thead{display:none}tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:3px;border-bottom:1px solid var(--stroke);padding:10px 0}td{border:0;padding:4px 3px;min-width:0!important;white-space:normal!important}td:first-child{grid-column:1/-1}td:nth-child(2){grid-column:1/-1}td:nth-child(3)::before,td:nth-child(4)::before{display:block;font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}td:nth-child(3)::before{content:"Quoted"}td:nth-child(4)::before{content:"Paid"}td:last-child{grid-column:1/-1}td:last-child button{width:100%}}
+</style>
+</head>
+<body>
+<main class="shell">
+<header class="top"><div class="brand"><span class="mark" aria-hidden="true">⌁</span> Business workspace</div><div class="top-actions"><a href="/">Home</a><button id="refreshBtn" type="button" class="small" hidden>Refresh</button><button id="lockBtn" type="button" class="small" hidden>Sign out</button></div></header>
+<p id="loading" role="status" class="notice">Checking session…</p>
+<section id="login" class="login" hidden><div class="eyebrow">PRIVATE ACCESS</div><h1>Welcome back</h1><p>Use your existing MinkerCalendar sign-in to unlock your business workspace.</p><form id="loginForm"><label class="label">Username<input name="username" autocomplete="username" required></label><label class="label">Password<input name="password" type="password" autocomplete="current-password" required></label><button type="submit" class="primary">Sign in</button><p id="loginStatus" class="notice" role="alert"></p></form></section>
+<section id="app" hidden aria-label="Private business dashboard">
+<div class="hero"><div><div class="eyebrow">YOUR BUSINESS · CONTROL CENTER</div><h1>Revenue &amp; growth</h1><p>Track real income, active opportunities and the next move.</p></div><button id="newLead" class="primary" type="button">+ Add opportunity</button></div>
+<p id="notice" class="notice" role="status"></p>
+<section class="metrics grid" aria-label="Key figures"><article class="box metric"><div class="title">Paid revenue</div><strong id="paid" class="good"></strong><span>Confirmed cash received</span></article><article class="box metric"><div class="title">Open pipeline</div><strong id="pipeline"></strong><span>Unpaid open opportunities</span></article><article class="box metric"><div class="title">Advertising spend</div><strong id="spend"></strong><span>Actual spend, not budget</span></article><article class="box metric"><div class="title">Remaining to goal</div><strong id="remaining"></strong><span id="remainingSub"></span></article></section>
+<section class="goal grid"><article class="box"><div class="section-head"><h2>Revenue target</h2><button id="editGoal" class="small" type="button">Edit</button></div><p><strong id="goalFraction"></strong> <span id="goalDeadline"></span></p><div class="track" role="progressbar" aria-label="Paid progress toward revenue target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar" class="bar"></div></div><div class="goal-foot"><span id="goalPercent"></span><span id="countdown"></span></div></article><article class="box"><h2>Next actions</h2><div id="nextActions"></div></article></section>
+<div class="workspace grid"><section class="box"><div class="section-head"><h2>Opportunity pipeline</h2><label class="sr" for="stageFilter">Filter stage</label><select id="stageFilter"><option value="">All stages</option><option>Lead</option><option>Contacted</option><option>Proposal</option><option>Won</option><option>Lost</option></select></div><div id="stages" class="kanban" aria-label="Opportunities per stage"></div><div class="table-wrap"><table id="leadTable"><thead><tr><th>Opportunity</th><th>Stage</th><th>Quoted</th><th>Paid</th><th></th></tr></thead><tbody id="leads"></tbody></table></div><div id="noLeads" class="empty" hidden>No opportunities recorded. Add a real lead or order to get started.</div></section>
+<aside class="stack"><section class="box"><div class="section-head"><h2>Offers</h2><button id="newOffer" class="small" type="button">+ Add</button></div><div id="offers"></div></section><section class="box"><div class="section-head"><h2>Sales channels</h2><button id="newChannel" class="small" type="button">+ Add</button></div><div id="channels"></div></section></aside></div>
+<footer>Private ledger · Amounts in CHF · Actual income is based only on confirmed payments.</footer>
+</section>
+</main>
+<dialog id="editor" aria-labelledby="editorTitle"><form id="editForm"><h2 id="editorTitle"></h2><div id="fields" class="form-grid"></div><p id="editStatus" class="notice" role="alert"></p><div class="dialog-actions"><button id="deleteBtn" class="danger" type="button" hidden>Delete</button><button id="cancelBtn" type="button">Cancel</button><button id="saveBtn" class="primary" type="submit">Save</button></div></form></dialog>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), endpoint='/api/business/state', stages=['Lead','Contacted','Proposal','Won','Lost'];
+let token='', state=null, revision=0, pending=false, editor=null;
+const money=n=>new Intl.NumberFormat('en-CH',{style:'currency',currency:'CHF',maximumFractionDigits:2}).format(n/100);
+const text=(sel,v)=>$(sel).textContent=String(v);
+const create=(tag,v,cls)=>{const node=document.createElement(tag);if(v!==undefined&&v!==null)node.textContent=String(v);if(cls)node.className=cls;return node;};
+const btn=(label,fn,cls='small')=>{const b=create('button',label,cls);b.type='button';b.addEventListener('click',fn);return b;};
+const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+const notice=(el,msg,error=false)=>{el.textContent=msg;el.classList.toggle('error',error);};
+const today=()=>new Date().toLocaleDateString('sv-SE');
+function setBusy(b){pending=b;$('#saveBtn').disabled=b;$('#deleteBtn').disabled=b;$('#refreshBtn').disabled=b;$('#cancelBtn').disabled=b;$('#lockBtn').disabled=b;}
+async function api(url,options={}){
+ const headers={...(options.headers||{})};if(token&&url===endpoint)headers.Authorization='Bearer '+token;
+ const response=await fetch(url,{...options,headers,cache:'no-store',credentials:'same-origin'});
+ let data;try{data=await response.json();}catch{data={};}
+ if(!response.ok){const err=Error(typeof data.error==='string'?data.error:'Connection unavailable');err.status=response.status;throw err;}return data;
+}
+function locked(message=''){
+ token='';state=null;revision=0;editor=null;$('#editor').close();$('#app').hidden=true;$('#login').hidden=false;$('#loading').hidden=true;$('#refreshBtn').hidden=true;$('#lockBtn').hidden=true;$('#loginForm').reset();
+ for(const sel of ['#paid','#pipeline','#spend','#remaining','#remainingSub','#goalFraction','#goalDeadline','#goalPercent','#countdown','#notice'])text(sel,'');
+ for(const sel of ['#stages','#leads','#offers','#channels','#nextActions','#fields'])$(sel).replaceChildren();
+ $('#bar').style.width='0%';$('.track').setAttribute('aria-valuenow','0');text('#editorTitle','');text('#editStatus','');notice($('#loginStatus'),message,Boolean(message));
+}
+function accept(data){
+ if(!data?.state||!Number.isInteger(data.revision))throw new Error('Invalid server response');
+ state=data.state;revision=data.revision;$('#loading').hidden=true;$('#login').hidden=true;$('#app').hidden=false;$('#refreshBtn').hidden=false;$('#lockBtn').hidden=false;render();
+}
+async function load(){
+ if(!token)return;
+ try{accept(await api(endpoint));}
+ catch(e){if(e.status===401||e.status===403){try{localStorage.removeItem('calendarAuthToken')}catch{}locked('Sign in with the authorized account.');}
+ else if(state){notice($('#notice'),e.message,true);}
+ else{locked(e.message);}}
+}
+function stageClass(s){return s==='Live'?'live':s==='Pending'?'pending':s;}
+function pill(s){return create('span',s,'pill '+stageClass(s));}
+function render(){
+ if(!state)return;
+ const paid=state.leads.reduce((sum,r)=>sum+r.paidCents,0);
+ const pipeline=state.leads.filter(r=>r.stage!=='Lost').reduce((sum,r)=>sum+Math.max(0,r.quotedCents-r.paidCents),0);
+ const remaining=Math.max(0,state.goalCents-paid),pct=paid/state.goalCents*100;
+ text('#paid',money(paid));text('#pipeline',money(pipeline));text('#spend',money(state.spendCents));text('#remaining',money(remaining));
+ text('#remainingSub',remaining?'Paid revenue still required':'Target achieved');
+ text('#goalFraction',money(paid)+' / '+money(state.goalCents));text('#goalDeadline',' · by '+new Date(state.deadline+'T12:00:00').toLocaleDateString('en-CH',{day:'numeric',month:'short',year:'numeric'}));
+ text('#goalPercent',pct.toFixed(1)+'% funded');$('#bar').style.width=Math.min(100,pct)+'%';$('.track').setAttribute('aria-valuenow',String(Math.min(100,pct).toFixed(1)));
+ const days=Math.ceil((Date.parse(state.deadline)-Date.parse(today()))/86400000);text('#countdown',days>0?days+' days left':days===0?'Due today':'Deadline passed');
+ const stagesEl=$('#stages');stagesEl.replaceChildren();for(const st of stages){const el=create('div',null,'stage');el.append(create('span',st),create('strong',state.leads.filter(r=>r.stage===st).length));stagesEl.append(el);}
+ const stage=$('#stageFilter').value,rows=state.leads.filter(r=>!stage||stage===r.stage),leads=$('#leads');leads.replaceChildren();
+ for(const r of rows){const tr=create('tr'),name=create('td'),status=create('td'),quoted=create('td',money(r.quotedCents)),received=create('td',money(r.paidCents)),actions=create('td');name.append(create('strong',r.name));if(r.offer)name.append(create('span',r.offer,'sub'));if(r.nextDate)name.append(create('span','Next: '+r.nextDate,'sub'));status.append(pill(r.stage));actions.append(btn('Edit',()=>openEditor('leads',r.id)));tr.append(name,status,quoted,received,actions);leads.append(tr)}
+ $('#leadTable').hidden=!rows.length;$('#noLeads').hidden=!!rows.length;
+ if(!rows.length)text('#noLeads',stage?'No opportunities in this stage.':'No opportunities recorded. Add a real lead or order to get started.');
+ const actions=$('#nextActions');actions.replaceChildren();const next=state.leads.filter(r=>r.stage!=='Lost'&&r.nextDate).sort((a,b)=>a.nextDate.localeCompare(b.nextDate)).slice(0,4);
+ for(const r of next){const line=create('div',null,'line'),detail=create('div');detail.append(create('strong',r.name),create('p',r.nextDate+' · '+r.stage));line.append(detail,btn('Open',()=>openEditor('leads',r.id)));actions.append(line)}
+ if(!next.length)actions.append(create('p','No follow-ups scheduled. Set a next-action date on any opportunity.'));
+ const offers=$('#offers');offers.replaceChildren();for(const r of state.offers){const line=create('div',null,'line'),left=create('div'),right=create('div');left.append(create('strong',r.name),create('p',r.description));right.append(create('p',money(r.priceCents),'price'),btn('Edit',()=>openEditor('offers',r.id)));line.append(left,right);offers.append(line)}
+ if(!state.offers.length)offers.append(create('div','No offers yet.','empty'));
+ const channels=$('#channels');channels.replaceChildren();for(const r of state.channels){const line=create('div',null,'line'),left=create('div'),right=create('div');left.append(create('strong',r.name),create('p',r.note));if(r.url&&r.url.startsWith('https://')){const link=create('a','Open listing');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';left.append(link);}right.append(pill(r.status),btn('Edit',()=>openEditor('channels',r.id)));right.style.display='grid';right.style.gap='.35rem';line.append(left,right);channels.append(line)}
+ if(!state.channels.length)channels.append(create('div','No sales channels yet.','empty'));
+}
+const fieldSets={
+ goal:[['goalCents','Revenue target (CHF)','money'],['deadline','Target date','date'],['spendCents','Advertising spend (CHF)','money']],
+ leads:[['name','Opportunity / organization','text',true],['offer','Offer','offer'],['stage','Stage','stage'],['quotedCents','Quoted amount (CHF)','money'],['paidCents','Actual payments (CHF)','money'],['nextDate','Next-action date','optionaldate'],['notes','Notes / next action','textarea']],
+ offers:[['name','Offer name','text',true],['priceCents','Price (CHF)','money'],['description','Scope','textarea']],
+ channels:[['name','Channel name','text',true],['status','Status','channel'],['note','Note','textarea'],['url','Listing link (HTTPS)','url']]
+};
+function openEditor(kind,recordId){
+ if(!state||pending)return;
+ const row=kind==='goal'?state:state[kind].find(r=>r.id===recordId)||{id:id(),name:'',offer:'',stage:'Lead',quotedCents:0,paidCents:0,nextDate:'',notes:'',priceCents:0,description:'',status:'Pending',note:'',url:''};
+ editor={kind,recordId,generatedId:row.id};
+ text('#editorTitle',kind==='goal'?'Edit revenue target':(recordId?'Edit ':'Add ')+({leads:'opportunity',offers:'offer',channels:'channel'}[kind]));
+ const wrap=$('#fields');wrap.replaceChildren();for(const [key,label,type,required] of fieldSets[kind]){
+ const block=create('label',null,'label');block.append(create('span',label));let input;
+ if(type==='textarea'){input=create('textarea');input.rows=3;input.maxLength=key==='notes'?1500:500;block.classList.add('wide');}
+ else if(type==='stage'||type==='channel'||type==='offer'){input=create('select');const values=type==='stage'?stages:type==='channel'?['Live','Pending','Waiting','Paused']:['',...state.offers.map(o=>o.name)];if(row[key]&&!values.includes(row[key]))values.push(row[key]);for(const v of values){const o=create('option',v||'Not specified');o.value=v;input.append(o);}}
+ else{input=create('input');input.type=type==='money'?'number':type.includes('date')?'date':type==='url'?'url':'text';if(type==='money'){input.min=key==='goalCents'?'0.01':'0';input.max='1000000';input.step='.01';input.required=true;}if(type==='text')input.maxLength=kind==='leads'?120:100;if(type==='date'||required)input.required=true;}
+ input.name=key;input.value=type==='money'?(Number(row[key]||0)/100).toFixed(2):row[key]||'';block.append(input);wrap.append(block);
+ }
+ $('#deleteBtn').hidden=!recordId||kind==='goal';notice($('#editStatus'),'');$('#editor').showModal();
+}
+async function saveState(next){
+ setBusy(true);
+ try{accept(await api(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,state:next})}));$('#editor').close();editor=null;notice($('#notice'),'Saved safely.');}
+ catch(e){if(e.status===401||e.status===403){locked('Session expired. Sign in again.');}else notice($('#editStatus'),e.message,true);}
+ finally{setBusy(false);}
+}
+$('#editForm').addEventListener('submit',e=>{e.preventDefault();if(!editor||pending)return;const next=JSON.parse(JSON.stringify(state)),{kind,recordId,generatedId}=editor,form=new FormData(e.currentTarget),row={};for(const [key,,type] of fieldSets[kind])row[key]=type==='money'?Math.round(Number(form.get(key))*100):String(form.get(key)||'');if(kind==='goal')Object.assign(next,row);else{row.id=generatedId;const index=next[kind].findIndex(r=>r.id===recordId);if(index>=0)next[kind][index]=row;else next[kind].push(row);}saveState(next);});
+$('#deleteBtn').onclick=()=>{if(!editor?.recordId||pending)return;if(!confirm('Remove this record from the private ledger?'))return;const next=JSON.parse(JSON.stringify(state));next[editor.kind]=next[editor.kind].filter(r=>r.id!==editor.recordId);saveState(next)};
+$('#cancelBtn').onclick=()=>{if(!pending)$('#editor').close()};$('#editor').addEventListener('cancel',e=>{if(pending)e.preventDefault()});
+$('#newLead').onclick=()=>openEditor('leads');$('#newOffer').onclick=()=>openEditor('offers');$('#newChannel').onclick=()=>openEditor('channels');$('#editGoal').onclick=()=>openEditor('goal');$('#stageFilter').onchange=render;
+$('#refreshBtn').onclick=()=>load();$('#lockBtn').onclick=()=>{try{localStorage.removeItem('calendarAuthToken')}catch{}locked()};
+$('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;notice($('#loginStatus'),'Signing in…');try{const d=await api('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:f.elements.username.value,password:f.elements.password.value})});if(!d.token||typeof d.token!=='string')throw Error('Sign-in failed');token=d.token;const data=await api(endpoint);try{localStorage.setItem('calendarAuthToken',token)}catch{}accept(data);}catch(err){locked(err.status===403?'Private dashboard.':err.message)}finally{f.elements.password.value='';b.disabled=false;}});
+window.addEventListener('storage',e=>{if(e.key==='calendarAuthToken'&&e.newValue!==token)locked()});
+window.addEventListener('pageshow',e=>{if(e.persisted){locked();try{token=localStorage.getItem('calendarAuthToken')||''}catch{}if(token)load()}});
+try{token=localStorage.getItem('calendarAuthToken')||''}catch{}
+if(token)load();else locked();
+</script>
+</body></html>

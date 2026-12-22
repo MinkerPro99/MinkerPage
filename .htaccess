@@ -1,5 +1,7 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # Private business dashboard login shell; ledger data never lives here.
+  RewriteRule ^business/?$ pages/Business.html [END,NC]
 
   # Preserve query strings; browsers carry the original fragment forward.
   RewriteCond %{THE_REQUEST} "\s/+pages/big-vault(?:/index\.html|/|/swissvault\.html)?(?:[?\s])" [NC]

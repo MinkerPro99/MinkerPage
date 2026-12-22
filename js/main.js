@@ -12,6 +12,7 @@ const routesByAccessKey = {
   StudyTrainer: 'pages/studyTrainer.html',
   SmartHome: 'pages/SmartHome.html',
   movies: 'pages/Movies.html',
+  business: '/business',
   Voc: 'pages/Vocabulary.html',
   JÄNNER: 'pages/jan_18_gta6_premiere.html'
 };
@@ -35,7 +36,7 @@ function connectWithAccessKey() {
   const teamKey = key.toUpperCase();
   const route = ['CHVLT', 'BVLT', 'CVLT'].includes(teamKey)
     ? swissVaultRoute
-    : key.toLowerCase() === 'movies' ? routesByAccessKey.movies
+    : ['movies', 'business'].includes(key.toLowerCase()) ? routesByAccessKey[key.toLowerCase()]
     : Object.hasOwn(routesByAccessKey, key) ? routesByAccessKey[key] : null;
 
   if (route) {

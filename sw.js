@@ -1,4 +1,4 @@
-const staticCacheName = 'site-static-v8';
+const staticCacheName = 'site-static-v9';
 
 const assets = [
   '/',
@@ -9,7 +9,7 @@ const assets = [
   '/css/main.css',
   '/js/app.js',
   '/js/index.js',
-  '/js/main.js?v=movies',
+  '/js/main.js?v=business',
   '/manifest.json',
   '/img/1kIcon.png'
 ];
@@ -32,7 +32,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   // Never service-worker cache or substitute the public shell for protected media.
   const path = new URL(event.request.url).pathname;
-  if (path.startsWith('/api/movies/') || path === '/pages/Movies.html') return;
+  if (path.startsWith('/api/movies/') || path === '/pages/Movies.html' || path.startsWith('/api/business/') || path === '/business' || path === '/business/' || path === '/pages/Business.html') return;
   // Loads navigations from network first and falls back to the cached app shell.
   async function navigateOrDisplayOfflinePage() {
     try {
