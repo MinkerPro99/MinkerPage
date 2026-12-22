@@ -1,9 +1,12 @@
 """Private manual requests. Requests do not search sources, approve or initiate transfers."""
 from __future__ import annotations
-import json, os, re, sqlite3, stat, time
+import json, math, os, re, sqlite3, stat, time, uuid
 from contextlib import closing
 import requests
 import movies_tmdb_catalog
+import screenroom_open
+import movies_helper_client
+import movies_jellyfin
 
 KEY=re.compile(r'(movie|tv):([1-9][0-9]{0,11})')
 BASE='http://127.0.0.1:15055/api/v1'
@@ -30,6 +33,8 @@ def database(root):
     finally:os.close(fd)
     c=sqlite3.connect(path,timeout=3)
     c.execute('CREATE TABLE IF NOT EXISTS wanted (key TEXT NOT NULL, scope TEXT NOT NULL, card TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(key,scope))')
+    c.execute('CREATE TABLE IF NOT EXISTS request_flow (key TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL, message TEXT NOT NULL, attempt TEXT NOT NULL, job_started INTEGER, updated INTEGER NOT NULL, PRIMARY KEY(key,scope))')
+    c.execute('CREATE TABLE IF NOT EXISTS index_notice (key TEXT NOT NULL, job_started INTEGER NOT NULL, stage TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(key,job_started,stage))')
     return c
 
 def title_card(root,key):
@@ -41,6 +46,9 @@ def title_card(root,key):
     if record:
         card=json.loads(record[0])
         if isinstance(card,dict) and card.get('catalog_key')==key:return card
+    source=screenroom_open.source_info(key)
+    if source:
+        return {'id':'catalog-'+key.replace(':','-'),'catalog_key':key,'title':source['title'],'year':str(source['year']),'type':'movie','stored':False,'downloadable':False}
     return None
 
 def add(root,key,season=None,episode=None):
@@ -57,11 +65,136 @@ def add(root,key,season=None,episode=None):
 
 def remove(root,key,season=None,episode=None):
     wanted=scope(key,season,episode)
-    with closing(database(root)) as c,c:c.execute('DELETE FROM wanted WHERE key=? AND scope=?',(key,wanted))
+    with closing(database(root)) as c,c:
+        c.execute('DELETE FROM wanted WHERE key=? AND scope=?',(key,wanted))
+        c.execute('DELETE FROM request_flow WHERE key=? AND scope=?',(key,wanted))
+
+ACTIVE={'starting','downloading','importing','indexing'}
+def flow(root,key,wanted):
+    with closing(database(root)) as c:
+        return c.execute('SELECT state,message,attempt,job_started,updated FROM request_flow WHERE key=? AND scope=?',(key,wanted)).fetchone()
 
 def rows(root):
     with closing(database(root)) as c:
-        return [{'key':k,'scope':s,'card':json.loads(card),'created':created} for k,s,card,created in c.execute('SELECT key,scope,card,created FROM wanted ORDER BY created DESC LIMIT 1000')]
+        result=[]
+        for k,s,card,created,state,message,updated in c.execute('SELECT w.key,w.scope,w.card,w.created,f.state,f.message,f.updated FROM wanted w LEFT JOIN request_flow f ON w.key=f.key AND w.scope=f.scope ORDER BY w.created DESC LIMIT 1000'):
+            eligible=not s and screenroom_open.source_info(k) is not None
+            result.append({'key':k,'scope':s,'card':json.loads(card),'created':created,'status':state or ('requested' if eligible else 'no_source'),'message':message or ('Select Start download to use the reviewed source.' if eligible else 'No eligible authorized source available.'),'updated':updated or created})
+        return result
+
+def quality(value):
+    if value is None:return {'min':'1080','max':0}
+    if not isinstance(value,dict) or set(value)!={'min','max'} or value['min'] not in ('1080','2160') or type(value['max']) not in (int,float) or not math.isfinite(value['max']) or not 0<=value['max']<=500:raise ValueError('Invalid quality preferences')
+    return value
+
+def _set(root,key,wanted,state,message,attempt,started=None,expected=None):
+    now=int(time.time())
+    with closing(database(root)) as c,c:
+        if expected is not None:
+            c.execute('UPDATE request_flow SET state=?,message=?,job_started=?,updated=? WHERE key=? AND scope=? AND attempt=? AND state!=?',(state,message,started,now,key,wanted,expected,'available'))
+        else:
+            c.execute('INSERT INTO request_flow VALUES (?,?,?,?,?,?,?) ON CONFLICT(key,scope) DO UPDATE SET state=excluded.state,message=excluded.message,attempt=excluded.attempt,job_started=excluded.job_started,updated=excluded.updated',(key,wanted,state,message,attempt,started,now))
+
+def start_reviewed(root,key,wanted,prefs=None,retry=False):
+    """Only an explicit request can start the existing fixed-license downloader.
+    No query, indexer, NZB selection, arbitrary URLs, or background acquisition.
+    The worker's own atomic single-job lock is still authoritative."""
+    pref=quality(prefs);source=screenroom_open.source_info(key) if not wanted else None
+    attempt=uuid.uuid4().hex;now=int(time.time())
+    existing=flow(root,key,wanted)
+    if existing and existing[0] in ACTIVE and now-existing[4]<120:return
+    if existing and existing[0]=='available':return
+    if not source or source.get('resolution') not in ('1080p','1080p class','4K') or (pref['min']=='2160' and source['resolution']!='4K') or (pref['max'] and source['size']>pref['max']*1024**3):
+        _set(root,key,wanted,'no_source','No eligible authorized source matches this title and quality preference.',attempt)
+        return
+    # Preserve idempotence across web workers. Retry is a separate explicit click.
+    with closing(database(root)) as c,c:
+        c.execute('BEGIN IMMEDIATE')
+        previous=c.execute('SELECT state,updated FROM request_flow WHERE key=? AND scope=?',(key,wanted)).fetchone()
+        if previous and (not retry or previous[0]=='available' or (previous[0] in ACTIVE and now-previous[1]<120)):return
+        c.execute('INSERT INTO request_flow VALUES (?,?,?,?,?,?,?) ON CONFLICT(key,scope) DO UPDATE SET state=excluded.state,message=excluded.message,attempt=excluded.attempt,job_started=NULL,updated=excluded.updated',(key,wanted,'starting','Approved source selected; starting download.',attempt,None,now))
+    try:
+        result=screenroom_open.request('GET','/status')
+        job=result.get('job') or {}
+        if not isinstance(job,dict):job={}
+        # Adopt an existing active transfer of this exact verified identity.
+        if job.get('status') in ('downloading','importing'):
+            if job.get('key')!=key:
+                _set(root,key,wanted,'blocked','Another download is running. Retry when it finishes.',attempt,expected=attempt);return
+        else:
+            result=screenroom_open.request('POST','/start',{'key':key,'confirm':True})
+            job=result.get('job') or {}
+        if not isinstance(job,dict) or job.get('key')!=key or type(job.get('started')) is not int or job.get('status') not in ('downloading','importing','complete','error'):
+            raise movies_helper_client.HelperUnavailable('Download start not confirmed.')
+        _set(root,key,wanted,{'complete':'indexing','error':'failed'}.get(job['status'],job['status']),str(job.get('error') or job.get('message') or '')[:250],attempt,job['started'],expected=attempt)
+    except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected) as exc:
+        _set(root,key,wanted,'failed',str(exc)[:250]+' Check the library before retrying.',attempt,expected=attempt)
+
+def reconcile(root,job,available,worker_ready=True):
+    """Record observed states only. No acquisition starts here."""
+    now=int(time.time())
+    with closing(database(root)) as c,c:
+        wanted=list(c.execute('SELECT w.key,w.scope,f.state,f.attempt,f.job_started,f.updated FROM wanted w LEFT JOIN request_flow f ON w.key=f.key AND w.scope=f.scope'))
+        for key,s,state,attempt,started,updated in wanted:
+            if (key,s) in available:
+                if state!='available':
+                    c.execute('INSERT INTO request_flow VALUES (?,?,?,?,?,?,?) ON CONFLICT(key,scope) DO UPDATE SET state=excluded.state,message=excluded.message,updated=excluded.updated',(key,s,'available','Verified local media is available.',attempt or uuid.uuid4().hex,started,now))
+                continue
+            if state=='available':
+                c.execute('DELETE FROM request_flow WHERE key=? AND scope=?',(key,s));continue
+            if state not in ACTIVE:continue
+            if not worker_ready:
+                if updated is not None and now-updated>=120:
+                    c.execute('UPDATE request_flow SET state=?,message=?,updated=? WHERE key=? AND scope=? AND attempt=?',('failed','Downloader unavailable; the transfer outcome is not confirmed. Check before retrying.',now,key,s,attempt))
+                continue
+            if isinstance(job,dict) and job.get('key')==key and type(job.get('started')) is int and (job['started']==started or state=='starting' and started is None and job['started']>=updated-5):
+                new={'downloading':'downloading','importing':'importing','complete':'indexing','error':'failed'}.get(job.get('status'))
+                if new:
+                    if new=='indexing' and type(job.get('finished')) is int and now-job['finished']>180:
+                        new='failed';job={**job,'message':'Import completed but verified library metadata is still missing. Check Jellyfin before retrying.'}
+                    message=str(job.get('error') or job.get('message') or {'downloading':'Receiving verified-source video.','importing':'Verifying and importing the completed file.','indexing':'Download imported; checking library metadata.','failed':'Download failed.'}[new])[:250]
+                    c.execute('UPDATE request_flow SET state=?,message=?,job_started=?,updated=? WHERE key=? AND scope=? AND attempt=?',(new,message,job['started'],now,key,s,attempt))
+                    continue
+            if updated is not None and now-updated>=120:
+                c.execute('UPDATE request_flow SET state=?,message=?,updated=? WHERE key=? AND scope=? AND attempt=?',('failed','Transfer status no longer confirmed. Check the library before retrying.',now,key,s,attempt))
+
+def claim_notice(root,key,started,stage):
+    # One notification per exact completed request/job/stage, globally
+    # rate-limit metadata scans to protect the other server services.
+    now=int(time.time())
+    with closing(database(root)) as c,c:
+        c.execute('BEGIN IMMEDIATE')
+        exists=c.execute('SELECT 1 FROM request_flow WHERE key=? AND scope=? AND job_started=?',(key,'',started)).fetchone()
+        if not exists:return False
+        if c.execute('SELECT 1 FROM index_notice WHERE stage=? AND created>?',(stage,now-120)).fetchone():return False
+        changed=c.execute('INSERT OR IGNORE INTO index_notice VALUES (?,?,?,?)',(key,started,stage,now)).rowcount
+        c.execute('DELETE FROM index_notice WHERE created<?',(now-90*86400,))
+        return changed==1
+
+def notify_index(root,job,verified,indexed):
+    """Only notify the existing local media servers about a verified reviewed
+    file from an explicit request. Metadata-only; no service/acquisition calls."""
+    if not isinstance(job,dict) or job.get('status')!='complete' or not verified:return
+    key=job.get('key');started=job.get('started')
+    if not valid_key(key) or not screenroom_open.source_info(key) or type(started) is not int:return
+    try:
+        if indexed:
+            token=seerr_token(root)
+            if not token or not claim_notice(root,key,started,'seerr'):return
+            url=BASE+'/settings/jellyfin/sync';headers={'X-Api-Key':token};payload={'start':True,'cancel':False}
+        else:
+            token=movies_jellyfin.key(root)
+            if not token or not claim_notice(root,key,started,'jellyfin'):return
+            name=screenroom_open.canonical(key)
+            url=movies_jellyfin.BASE+'/Library/Media/Updated'
+            headers={'Authorization':f'MediaBrowser Token="{token}"'}
+            payload={'Updates':[{'Path':f'/media/movies/{name}/{name}.webm'}]}
+        with requests.Session() as session:
+            session.trust_env=False
+            with session.post(url,headers=headers,json=payload,timeout=(1,3),allow_redirects=False,stream=True) as response:
+                # Normal media watchers remain the fallback; no retry storm.
+                if response.status_code not in (200,204):return
+    except (requests.RequestException,sqlite3.Error,OSError,RuntimeError,ValueError):pass
 
 def seerr_token(root):
     try:

@@ -277,32 +277,39 @@ function reviewedPanel(i){
  return panel;
 }
 function requestScope(season,episode){return Number.isInteger(season)?String(season)+(Number.isInteger(episode)?':'+episode:''):'';}
-function requested(key,season,episode){return requestRows.some(r=>r.key===key&&r.scope===requestScope(season,episode));}
+function requestRecord(key,season,episode){return requestRows.find(r=>r.key===key&&r.scope===requestScope(season,episode));}
+function requested(key,season,episode){return Boolean(requestRecord(key,season,episode));}
+function requestActive(r){return ['starting','downloading','importing','indexing'].includes(r?.status);}
+function requestStatus(r){return {requested:'Requested',starting:'Approved · starting',downloading:'Downloading',importing:'Verifying & importing',indexing:'Imported · checking library',available:'Available',no_source:'No eligible source available',blocked:'Download busy',failed:'Failed'}[r?.status]||'Requested';}
 function anyRequested(key){return requestRows.some(r=>r.key===key);}
 async function loadRequests(){
  const g=generation;try{const d=await json(base+'/requests');if(g!==generation)return;requestRows=Array.isArray(d.requests)?d.requests:[];requestReady=true;}catch(e){if(g===generation)requestReady=false;}
 }
 function requestButton(i,season,episode){
  const key=i.catalog_key,scope=requestScope(season,episode),existing=requested(key,season,episode),id=key+'|'+scope;
- const b=button(existing?'Remove request':requestBusy.has(id)?'Saving…':'Request',()=>toggleRequest(i,season,episode),!existing);
- b.disabled=!token||!requestReady||requestBusy.has(id);return b;
+ const record=requestRecord(key,season,episode),b=button(existing?'Remove request':requestBusy.has(id)?'Starting…':'Request',()=>toggleRequest(i,season,episode),!existing);
+ b.disabled=!token||!requestReady||requestBusy.has(id)||requestActive(record);return b;
 }
-async function toggleRequest(i,season,episode){
- const key=i.catalog_key,scope=requestScope(season,episode),id=key+'|'+scope,g=generation,existing=requested(key,season,episode);
- if(!requestReady||requestBusy.has(id)||!token)return;
+async function toggleRequest(i,season,episode,retry=false){
+ const key=i.catalog_key,scope=requestScope(season,episode),id=key+'|'+scope,g=generation,existing=requested(key,season,episode)&&!retry;
+ if(!requestReady||requestBusy.has(id)||!token||requestActive(requestRecord(key,season,episode)))return;
  requestBusy.add(id);if(activeDetail?.item?.catalog_key===key)activeDetail.record.renderActions(activeDetail.item);
  const body={key,confirm:true};if(Number.isInteger(season))body.season=season;if(Number.isInteger(episode))body.episode=episode;
+ if(!existing){body.acquire=true;body.quality=qualityPrefs;if(retry)body.retry=true;}
  try{const d=await json(base+'/requests',{method:existing?'DELETE':'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(g!==generation)return;requestRows=Array.isArray(d.requests)?d.requests:[];note($('#status'),existing?'Request removed.':'Request saved. No download started.');
+ if(g!==generation)return;requestRows=Array.isArray(d.requests)?d.requests:[];const record=requestRecord(key,season,episode);note($('#status'),existing?'Request removed.':requestStatus(record));
+ if(requestActive(record)){await refresh();}
  }catch(e){if(g===generation){note($('#status'),e.message,true);alert(e.message);}}
  finally{requestBusy.delete(id);if(g===generation){if(activeDetail?.item?.catalog_key===key)activeDetail.record.renderActions(activeDetail.item);if($('#type').value==='requests'&&catalogView()){if(!anyRequested(key))closeTitleDetail();loadArchive();}else list();}}
 }
 function requestPanel(i){
- const block=el('div','','options-panel'),wanted=requested(i.catalog_key);
- block.append(requestButton(i),el('p',wanted?'Requested · waiting for an authorized source.':'Save to your request list. This does not start a download.','options-count'));
+ const block=el('div','','options-panel'),record=requestRecord(i.catalog_key);
+ if(record){block.append(el('p',requestStatus(record)+(record.message&&record.message!==requestStatus(record)?' · '+record.message:''),'options-count'));if(['requested','failed','blocked','no_source'].includes(record.status)&&(i.open_source||openSources.has(i.catalog_key)))block.append(button(record.status==='requested'?'Start download':'Retry download',()=>toggleRequest(i,undefined,undefined,true),true));}
+ else block.append(el('p',i.open_source||openSources.has(i.catalog_key)?'Request will start the reviewed-source download.':'Request will check for an eligible authorized source.','options-count'));
+ block.append(requestButton(i));
  const status=seerrStates.get(i.catalog_key);
  if(status?.configured&&status.status!=='not configured'){
-  block.append(el('p','Seerr: '+status.status+(status.requests?.length?' · '+status.requests.map(r=>'#'+r.id+' '+r.status).join(', '):''),'options-count'));
+  block.append(el('p','Seerr: '+status.status+(status.status==='available'&&!i.stored?' (not verified locally)':'')+(status.requests?.length?' · '+status.requests.map(r=>'#'+r.id+' '+r.status).join(', '):''),'options-count'));
  }
  return block;
 }
@@ -345,12 +352,12 @@ function seriesPanel(i){
  select.onchange=()=>loadSeason(i,Number(select.value));block.append(select);
  const episodes=s.episodes.get(s.season);if(!episodes){if(!s.error)block.append(el('p','Loading episodes…','options-count'));return block;}
  block.append(requestButton(i,s.season));
- if(requested(key,s.season))block.append(el('p','Season requested · waiting for an authorized source.','options-count'));
+ if(requested(key,s.season))block.append(el('p',requestStatus(requestRecord(key,s.season)),'options-count'));
  const list=el('div','','episode-list');
  for(const ep of episodes){
   const row=el('div','','option-row'),info=el('div','','option-info');
   const local=items.find(x=>x.stored&&x.catalog_key===key&&x.season===ep.season&&x.episode===ep.episode&&hdVerified(x));
-  info.append(el('h4',String(ep.episode).padStart(2,'0')+' · '+ep.title),el('p',[ep.duration?durationText(ep.duration):'',local?'Available on server':requested(key,ep.season,ep.episode)?'Requested':'Not on server'].filter(Boolean).join(' · ')));
+  info.append(el('h4',String(ep.episode).padStart(2,'0')+' · '+ep.title),el('p',[ep.duration?durationText(ep.duration):'',local?'Available on server':requested(key,ep.season,ep.episode)?requestStatus(requestRecord(key,ep.season,ep.episode)):'Not on server'].filter(Boolean).join(' · ')));
   row.append(info,local?button(resumePosition(local)?'Resume':'Play',()=>{closeTitleDetail();play(local)},true):requestButton(i,ep.season,ep.episode));if(local&&requested(key,ep.season,ep.episode))row.append(requestButton(i,ep.season,ep.episode));list.append(row);
  }
  block.append(list);return block;
@@ -601,7 +608,7 @@ function list(){
   const card=el('article','','card'),body=el('div','','content'),actions=el('div','','actions');
   const posterOnly=view==='stored'||view==='catalog',art=artFor(item,commercial),title=item.title+(item.year?' ('+item.year+')':'');
   let opener=null;
-  if(posterOnly){card.classList.add('poster-tile');opener=el('button','','poster-button');opener.type='button';opener.setAttribute('aria-label','Open '+title+' details');const overlay=el('span','','poster-overlay');overlay.append(el('strong',title),el('span',commercial?(item.stored?'Available on server':item.open_source?'Licensed download':anyRequested(item.catalog_key)?'Requested':'Not on server'):'View details','poster-hint'));art.append(overlay);opener.append(art);card.append(opener);}
+  if(posterOnly){card.classList.add('poster-tile');opener=el('button','','poster-button');opener.type='button';opener.setAttribute('aria-label','Open '+title+' details');const overlay=el('span','','poster-overlay');overlay.append(el('strong',title),el('span',commercial?(item.stored?'Available on server':anyRequested(item.catalog_key)?requestStatus(requestRows.find(r=>r.key===item.catalog_key)):item.open_source?'Licensed download':'Not on server'):'View details','poster-hint'));art.append(overlay);opener.append(art);card.append(opener);}
   else card.append(art,body);
   body.append(el(posterOnly?'h2':'h3',title));
   if(item.variants?.length>1){const select=el('select');select.setAttribute('aria-label','Select stored version of '+item.title);for(const v of item.variants){const option=el('option',commercial&&item.type==='series'?'S'+String(v.season??0).padStart(2,'0')+'E'+String(v.episode??0).padStart(2,'0')+' · '+(v.resolution||'Stored episode'):v.file_title||v.title);option.value=v.id;option.selected=v.id===item.id;select.append(option);}select.onchange=()=>{const opened=$('#title-detail').open;librarySelection.set(item.groupKey,select.value);list();if(opened)posterOpeners.get(item.groupKey)?.();};body.append(select);}
@@ -628,7 +635,7 @@ function list(){
    if(commercial&&!i.stored){
     const current=jobs.find(j=>j.key===i.catalog_key),busy=pending.has(i.catalog_key)||['downloading','importing'].includes(current?.status);
     const waiting=current?.status==='complete'&&Date.now()/1000-current.finished<180;
-    if(busy||waiting)actions.append(transferRow(current||{status:'starting',title:i.title},{modal:true}));
+    if(busy||waiting){actions.append(transferRow(current||{status:'starting',title:i.title},{modal:true}));if(requested(i.catalog_key))actions.append(requestPanel(i));}
     else{
       actions.append(requestPanel(i),reviewedPanel(i));if(i.catalog_key?.startsWith('tv:'))actions.append(seriesPanel(i));
       if(current?.status==='error')actions.append(transferRow(current,{modal:true}));
@@ -644,6 +651,7 @@ function list(){
    if(i.stored&&helperAvail&&helperData?.canDelete&&token&&/^local-[0-9a-f]{32}$/.test(i.id)){const d=button('Delete',()=>deleteVideo(i));d.classList.add('danger');d.disabled=pending.has(i.id)||(helperData?.job?.id===i.id&&['checking','encoding'].includes(helperData.job.status));secondary.append(d);}
    if(i.stored&&i.managed&&token){const d=button('Delete',()=>removeSaved(i));d.classList.add('danger');secondary.append(d);}
    if(i.catalog_key?.startsWith('tv:'))actions.append(seriesPanel(i));
+   if(i.stored&&seerrStates.get(i.catalog_key)?.configured)actions.append(el('p','Seerr: '+seerrStates.get(i.catalog_key).status,'options-count'));
    if(i.stored&&requested(i.catalog_key))secondary.append(requestButton(i));
    if(i.stored&&secondary.children.length){const options=el('details','','card-options');options.append(el('summary','Options'),secondary);actions.append(options);}
    if(!actions.children.length)actions.append(el('p','No media file available.'));
@@ -666,7 +674,7 @@ function showJobs(){
 }
 function schedule(){
  clearTimeout(timer);
- if(signedIn&&(jobs.some(j=>['downloading','importing'].includes(j.status)||(j.key&&j.status==='complete'&&Date.now()/1000-j.finished<180&&!items.some(i=>i.stored&&i.catalog_key===j.key)))||pending.size))timer=setTimeout(()=>refresh(),2500);
+ if(signedIn&&(jobs.some(j=>['downloading','importing'].includes(j.status)||(j.key&&j.status==='complete'&&Date.now()/1000-j.finished<180&&!items.some(i=>i.stored&&i.catalog_key===j.key)))||pending.size||requestRows.some(requestActive)))timer=setTimeout(()=>refresh(),2500);
  else if(signedIn&&!document.hidden)timer=setTimeout(()=>refresh(),30000);
 }
 async function refresh(){

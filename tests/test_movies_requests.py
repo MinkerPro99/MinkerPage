@@ -117,3 +117,58 @@ class RequestsTest(unittest.TestCase):
         self.assertEqual(r.seerr_token(self.root),'')
         p.write_text(token);p.chmod(0o644)
         self.assertEqual(r.seerr_token(self.root),'')
+
+    def test_request_runs_verified_source_and_status_updates(self):
+        self.signin()
+        with patch.object(m.screenroom_open,'request',side_effect=[{'job':None},{'job':{'key':self.key,'status':'downloading','started':123}}]) as worker:
+            out=self.post({'key':self.key,'confirm':True,'acquire':True})
+            self.assertEqual(out.status_code,200);self.assertEqual(out.json['requests'][0]['status'],'downloading')
+            self.assertEqual(worker.call_count,2);self.assertEqual(worker.call_args.args,('POST','/start',{'key':self.key,'confirm':True}))
+            again=self.post({'key':self.key,'confirm':True,'acquire':True})
+            self.assertEqual(again.json['requests'][0]['status'],'downloading');self.assertEqual(worker.call_count,2)
+        r.reconcile(self.root,{'key':self.key,'status':'importing','started':123},set())
+        self.assertEqual(r.rows(self.root)[0]['status'],'importing')
+        r.reconcile(self.root,{'key':self.key,'status':'complete','started':123},set())
+        self.assertEqual(r.rows(self.root)[0]['status'],'indexing')
+        r.reconcile(self.root,{'key':self.key,'status':'complete','started':123},{(self.key,'')})
+        self.assertEqual(r.rows(self.root)[0]['status'],'available')
+    def test_unknown_or_quality_mismatch_never_acquires(self):
+        self.signin()
+        with patch.object(m.screenroom_open,'request') as worker:
+            a=self.post({'key':'tv:123','season':1,'episode':2,'confirm':True,'acquire':True})
+            self.assertEqual(a.json['requests'][0]['status'],'no_source')
+            a=self.post({'key':self.key,'confirm':True,'acquire':True,'quality':{'min':'2160','max':0}})
+            self.assertEqual(next(x for x in a.json['requests'] if x['key']==self.key)['status'],'no_source')
+            self.assertEqual(self.post({'key':self.key,'confirm':True,'acquire':True,'quality':{'min':'1080','max':-1}}).status_code,400)
+            worker.assert_not_called()
+    def test_no_duplicate_or_unconfirmed_retry(self):
+        self.signin()
+        with patch.object(m.screenroom_open,'request',return_value={'job':{'key':'movie:9761','status':'downloading','started':123}}) as worker:
+            a=self.post({'key':self.key,'confirm':True,'acquire':True})
+            self.assertEqual(a.json['requests'][0]['status'],'blocked');self.assertEqual(worker.call_count,1)
+            self.post({'key':self.key,'confirm':True,'acquire':True});self.assertEqual(worker.call_count,1)
+        with patch.object(m.screenroom_open,'request',side_effect=[{'job':None},{'job':{'key':self.key,'status':'downloading','started':124}}]):
+            a=self.post({'key':self.key,'confirm':True,'acquire':True,'retry':True})
+            self.assertEqual(a.json['requests'][0]['status'],'downloading')
+
+    def test_completed_request_notifies_only_existing_local_indexers_once(self):
+        self.signin()
+        with patch.object(m.screenroom_open,'request',side_effect=[{'job':None},{'job':{'key':self.key,'status':'downloading','started':123}}]):
+            self.post({'key':self.key,'confirm':True,'acquire':True})
+        job={'key':self.key,'status':'complete','started':123}
+        token=self.root/'jellyfin-token.txt';token.write_text('a'*32);token.chmod(0o600)
+        token=self.root/'seerr-token.txt';token.write_text('b'*68);token.chmod(0o600)
+        sess=MagicMock();sess.post.return_value.__enter__.return_value.status_code=204
+        with patch.object(r.requests,'Session') as mock:
+            mock.return_value.__enter__.return_value=sess
+            r.notify_index(self.root,job,False,False);sess.post.assert_not_called()
+            r.notify_index(self.root,job,True,False);r.notify_index(self.root,job,True,False)
+            self.assertEqual(sess.post.call_count,1)
+            self.assertEqual(sess.post.call_args.args[0],'http://127.0.0.1:18096/Library/Media/Updated')
+            self.assertEqual(sess.post.call_args.kwargs['json'],{'Updates':[{'Path':'/media/movies/Sintel (2010) [tmdbid-45745]/Sintel (2010) [tmdbid-45745].webm'}]})
+            r.notify_index(self.root,job,True,True);r.notify_index(self.root,job,True,True)
+            self.assertEqual(sess.post.call_count,2)
+            self.assertEqual(sess.post.call_args.args[0],'http://127.0.0.1:15055/api/v1/settings/jellyfin/sync')
+            self.assertEqual(sess.post.call_args.kwargs['json'],{'start':True,'cancel':False})
+            r.notify_index(self.root,{'key':'movie:9999','status':'complete','started':123},True,True)
+            self.assertEqual(sess.post.call_count,2)

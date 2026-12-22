@@ -472,6 +472,26 @@ def create_movies_blueprint(get_db_connection=None):
                         item.update(catalog_key=key,title=source['title'],year=str(source['year']),resolution=f'{w}×{h}',duration=d,source=source['credit'],source_link=source['source_link'])
                 except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
             items = [_public(root, item) for item in local.values()]
+            # Record only exact, verified media availability. Never issue a
+            # transfer from a browse/refresh request.
+            available=set()
+            for item in items:
+                res=re.fullmatch(r"(\d+)[×x](\d+)",str(item.get("resolution","")))
+                key=item.get("catalog_key")
+                if not item.get("stored") or not movies_requests.valid_key(key) or not res or (int(res[1])<1920 and int(res[2])<1080):continue
+                if key.startswith("movie:"):available.add((key,""))
+                elif type(item.get("season")) is int and 0<=item["season"]<=1000 and type(item.get("episode")) is int and 1<=item["episode"]<=2000:
+                    available.add((key,movies_requests.scope(key,item["season"],item["episode"])))
+            try:
+                latest=open_jobs[0] if open_jobs else None
+                movies_requests.reconcile(root,latest,available,worker_ready=open_ready)
+                if latest and latest.get("status")=="complete" and screenroom_open.source_info(latest.get("key")):
+                    key=latest["key"];source=screenroom_open.source_info(key);name=screenroom_open.canonical(key)
+                    relative=f"movies/{name}/{name}.webm";local_id="local-"+hashlib.sha256(relative.encode()).hexdigest()[:32]
+                    actual=local.get(local_id)
+                    verified=bool((key,"") in available and actual and actual.get("catalog_key")==key and _stored(root,actual) and actual["path"].stat().st_size==source["size"])
+                    movies_requests.notify_index(root,latest,verified,local_id in mapping and actual is not None and actual.get("catalog_key")==key)
+            except (sqlite3.Error,OSError,RuntimeError,ValueError):pass
             return jsonify(items=items, storage={"used": _used(root), "limit": _limit()}, jobs=_read_job(root)+open_jobs,
                            openDownloads=open_ready, openSources=open_sources, jellyfin={"status":jellyfin_status,"matched":matched})
         except (OSError, RuntimeError):
@@ -613,16 +633,25 @@ def create_movies_blueprint(get_db_connection=None):
                 abort(503,description="Private request list unavailable")
         write_owner()
         body=request.get_json(silent=True)
-        if not isinstance(body,dict) or set(body)-{"key","season","episode","confirm"} or body.get("confirm") is not True:
+        if not isinstance(body,dict) or set(body)-{"key","season","episode","confirm","acquire","quality","retry"} or body.get("confirm") is not True:
             abort(400)
         key=body.get("key")
         try:
-            movies_requests.scope(key,body.get("season"),body.get("episode"))
+            wanted=movies_requests.scope(key,body.get("season"),body.get("episode"))
+            if any(k in body and type(body[k]) is not bool for k in ("acquire","retry")):abort(400)
+            if body.get("retry") and not body.get("acquire"):abort(400)
+            if request.method=="DELETE" and set(body)&{"acquire","quality","retry"}:abort(400)
+            prefs=movies_requests.quality(body.get("quality"))
             root=_root()
             if request.method == "POST":
                 if not movies_requests.add(root,key,body.get("season"),body.get("episode")):
                     abort(404,description="Open the catalog title before requesting it.")
+                if body.get("acquire") is True:
+                    movies_requests.start_reviewed(root,key,wanted,prefs,retry=body.get("retry") is True)
             else:
+                existing=movies_requests.flow(root,key,wanted)
+                if existing and existing[0] in movies_requests.ACTIVE and time.time()-existing[4]<120:
+                    abort(409,description="A transfer is in progress. Removing a request does not cancel the download.")
                 movies_requests.remove(root,key,body.get("season"),body.get("episode"))
             return jsonify(requests=movies_requests.rows(root))
         except ValueError:

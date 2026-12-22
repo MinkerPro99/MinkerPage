@@ -181,10 +181,15 @@ availability every 30 seconds when idle and more frequently during transfers.
 
 Request adds a durable owner-only wishlist entry, scoped to a title, season,
 or episode. The Catalog's Requested filter shows those entries; Remove request
-removes only the wishlist record, never the media. Requests do not create
-acquisition jobs. Reviewed sources retain the explicit Download flow and
-respect the selected Full HD+/4K and optional maximum size preference.
-No indexer or acquisition automation services were added.
+removes only the wishlist record, never the media. An explicit Request in the
+current UI starts the existing single-job downloader when the exact identity
+has a fixed reviewed authorized source meeting the selected Full HD+/4K and
+optional maximum size preference. Other requests record No eligible source;
+the catalog itself does not initiate discovery or transfers. Request attempts,
+verified import status and actionable failures are persisted. Busy or failed
+requests can be retried by a separate explicit click; no automatic resubmission
+or external release search occurs. Legacy wishlist-only API calls still do not
+start media acquisition. No new indexer or automatic release search is added.
 
 Seerr is optional. To show its existing availability and request status in
 the detail dialog, place the operator's Seerr API key in the private media
@@ -193,8 +198,13 @@ only the fixed localhost Seerr movie/TV detail GET endpoints, projects
 the exact identity and status, and never forwards API keys, users, URLs,
 or credentials. Seerr state alone never makes a title playable or downloadable;
 the local file remains authoritative. No Seerr request submission or approval
-is performed by Screenroom. The existing Seerr trial can remain independently
-accessible over the SSH tunnel.
+is performed by Screenroom. For a completed, exact reviewed-source request
+whose file was verified, Screenroom can issue one targeted Jellyfin metadata
+notification and, after Jellyfin indexes that same file, one Seerr library
+sync. These metadata-only notifications are rate-limited and never trigger
+an acquisition request, modify service settings or publish media. Existing
+library watchers and scheduled scans remain the fallback. The Seerr trial
+can remain independently accessible over the SSH tunnel.
 
 Watch history stores resume positions for exact validated local file IDs in
 a private SQLite database. The Library's Watch history filter lists still
