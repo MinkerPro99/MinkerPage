@@ -4,6 +4,7 @@ One explicit CPU-limited HEVC job at a time. Never overwrites or deletes a sourc
 """
 from __future__ import annotations
 import argparse
+import errno
 import hashlib
 import http.server
 import json
@@ -100,6 +101,49 @@ class Helper:
         name=re.sub(r'[^\w .()\[\]-]','_',value).strip(' .')[:150]
         return name or 'Unidentified'
 
+    @staticmethod
+    def identity(info):
+        return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)
+
+    def publish_import(self,src,target,before):
+        """Publish a verified local video without overwriting; retain staging on failure."""
+        expected=self.identity(before)
+        if self.identity(src.stat(follow_symlinks=False))!=expected:
+            raise Refused('The staging video changed during import.')
+        try:
+            os.link(src,target,follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno!=errno.EXDEV:raise
+            # systemd ReadWritePaths can create separate mounts even on one disk.
+            # Stage privately on the destination mount, then link atomically there.
+            if shutil.disk_usage(target.parent).free<before.st_size+15*GIB:
+                raise Refused('Not enough space for the verified import copy; file remains in staging.')
+            with tempfile.NamedTemporaryFile(dir=target.parent,prefix='.screenroom-copy-') as tmp:
+                digest=hashlib.sha256()
+                fd=os.open(src,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                with os.fdopen(fd,'rb') as source:
+                    opened=os.fstat(source.fileno())
+                    if not stat.S_ISREG(opened.st_mode) or self.identity(opened)!=expected:
+                        raise Refused('The staging video changed during import.')
+                    while chunk:=source.read(1024*1024):
+                        digest.update(chunk);tmp.write(chunk)
+                    if self.identity(os.fstat(source.fileno()))!=expected:
+                        raise Refused('The staging video changed during import.')
+                tmp.flush();os.fsync(tmp.fileno())
+                if os.fstat(tmp.fileno()).st_size!=before.st_size:
+                    raise Refused('The import copy size did not match; file remains in staging.')
+                tmp.seek(0);verified=hashlib.sha256()
+                while chunk:=tmp.read(1024*1024):verified.update(chunk)
+                if verified.digest()!=digest.digest() or self.identity(src.stat(follow_symlinks=False))!=expected:
+                    raise Refused('The import copy could not be verified; file remains in staging.')
+                os.link(tmp.name,target,follow_symlinks=False)
+        if self.identity(src.stat(follow_symlinks=False))!=expected:
+            target.unlink(missing_ok=True);raise Refused('The staging video changed during import.')
+        # Make the directory entry durable before removing the staging copy.
+        directory=os.open(target.parent,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(directory)
+        finally:os.close(directory)
+
     def import_job(self,job,kind):
         if not isinstance(job,dict) or job.get('ok') is not True:raise Refused('SABnzbd did not report successful post-processing; download held.')
         relative=Path(str(job.get('folder','')))
@@ -142,11 +186,8 @@ class Helper:
                 if parent.is_symlink() or not parent.resolve().is_relative_to(self.media):raise Refused('Unsafe library folder.')
             target=parent/src.name
             if target.exists() or target.is_symlink():raise Refused('A matching library filename already exists. No file overwritten.')
-            # Link only valid approved video; do not import archives, scripts or executables.
-            os.link(src,target,follow_symlinks=False)
-            after=src.stat()
-            if (before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_ino,after.st_size,after.st_mtime_ns):
-                target.unlink(missing_ok=True);raise Refused('The staging video changed during import.')
+            # Publish only validated video; never import archives, scripts or executables.
+            self.publish_import(src,target,before)
             src.unlink();output.append({'title':target.name,'id':'local-'+hashlib.sha256(str(target.relative_to(self.media)).encode()).hexdigest()[:32]})
         return output
 

@@ -1,4 +1,4 @@
-import hashlib,json,os,subprocess,tempfile,time,pathlib,unittest,sys,threading
+import errno,hashlib,json,os,subprocess,tempfile,time,pathlib,unittest,sys,threading
 from collections import namedtuple
 from unittest.mock import patch
 sys.path.insert(0,os.getcwd())
@@ -37,6 +37,31 @@ class HelperTest(unittest.TestCase):
   self.helper.track([key],'movie');os.utime(marker,(time.time()-10,time.time()-10))
   with patch.object(h.shutil,'which',return_value=None):self.helper.check_imports()
   self.assertTrue((self.media/'movies'/'UUID release'/'Synthetic.mp4').exists());self.assertEqual(self.helper.import_status()[0]['status'],'imported')
+ def test_cross_mount_import(self):
+  folder=self.staging/'Local test';folder.mkdir();src=folder/'Test.mp4';original=self.source.read_bytes();src.write_bytes(original)
+  real_link=os.link
+  def cross_mount(source,target,**kw):
+   if pathlib.Path(source)==src:raise OSError(errno.EXDEV,'Invalid cross-device link')
+   return real_link(source,target,**kw)
+  usage=namedtuple('Usage','total used free')(100*h.GIB,0,99*h.GIB)
+  with patch.object(h.shutil,'which',return_value=None),patch.object(h.shutil,'disk_usage',return_value=usage),patch.object(h.os,'link',side_effect=cross_mount):
+   self.helper.import_job({'ok':True,'folder':folder.name},'movie')
+  out=self.media/'movies'/'Local test'/'Test.mp4';self.assertEqual(out.read_bytes(),original);self.assertFalse(src.exists());self.assertEqual(list(out.parent.glob('.screenroom-copy-*')),[])
+ def test_cross_mount_low_space_preserves_source(self):
+  folder=self.staging/'Low space test';folder.mkdir();src=folder/'Test.mp4';original=self.source.read_bytes();src.write_bytes(original)
+  usage=namedtuple('Usage','total used free')(100*h.GIB,100*h.GIB,0)
+  with patch.object(h.shutil,'which',return_value=None),patch.object(h.shutil,'disk_usage',return_value=usage),patch.object(h.os,'link',side_effect=OSError(errno.EXDEV,'Invalid cross-device link')):
+   with self.assertRaises(h.Refused):self.helper.import_job({'ok':True,'folder':folder.name},'movie')
+  out=self.media/'movies'/'Low space test'/'Test.mp4';self.assertFalse(out.exists());self.assertEqual(src.read_bytes(),original)
+ def test_cross_mount_publication_failure_preserves_source(self):
+  folder=self.staging/'Failure test';folder.mkdir();src=folder/'Test.mp4';original=self.source.read_bytes();src.write_bytes(original)
+  def failed_link(source,target,**kw):
+   if pathlib.Path(source)==src:raise OSError(errno.EXDEV,'Invalid cross-device link')
+   raise FileExistsError(errno.EEXIST,'Destination exists')
+  usage=namedtuple('Usage','total used free')(100*h.GIB,0,99*h.GIB)
+  with patch.object(h.shutil,'which',return_value=None),patch.object(h.shutil,'disk_usage',return_value=usage),patch.object(h.os,'link',side_effect=failed_link):
+   with self.assertRaises(FileExistsError):self.helper.import_job({'ok':True,'folder':folder.name},'movie')
+  out=self.media/'movies'/'Failure test'/'Test.mp4';self.assertFalse(out.exists());self.assertEqual(src.read_bytes(),original);self.assertEqual(list(out.parent.glob('.screenroom-copy-*')),[])
  def test_only_tracked(self):
   folder=self.staging/'Untracked';folder.mkdir();v=folder/'video.mp4';v.write_bytes(self.source.read_bytes());m=self.staging/'.screenroom-completed'/'SABnzbd_nzo_untracked.json';m.write_text(json.dumps({'ok':True,'folder':folder.name}));os.utime(m,(time.time()-10,time.time()-10));self.helper.check_imports();self.assertTrue(v.exists())
  def test_delete_only_selected_video(self):
