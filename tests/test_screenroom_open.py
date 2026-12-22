@@ -94,3 +94,26 @@ class OpenDownloads(unittest.TestCase):
             self.assertEqual(result['openSources'],['movie:45745','movie:9761'])
         with patch.dict(os.environ,{'MINKER_MOVIES_DIR':str(root)}),patch.object(o,'request',return_value={'job':None,'sources':list(o.SOURCES)}),patch.object(m.movies_jellyfin,'snapshot',return_value=({},'ready')):
             result=cl.get('/api/movies/library').json;self.assertEqual(set(result['openSources']),set(o.SOURCES))
+
+    def test_reviewed_options_owner_only_exact_id_no_transfer(self):
+        with patch.dict(os.environ,{'MINKER_MOVIES_DIR':self.temp.name}):
+            app=Flask(__name__)
+            @app.route('/api/auth/me')
+            def who_am_i():return jsonify(user={'username':'MinkerPro99' if request.headers.get('Authorization')=='Bearer good' else 'Other'})
+            app.register_blueprint(m.create_movies_blueprint());cl=app.test_client()
+            with patch.object(o,'request') as requests_mock,patch.object(o,'open_source') as download_mock:
+                self.assertEqual(cl.get('/api/movies/open/options?key=movie:45745').status_code,401)
+                cl.post('/api/movies/session',headers={'Authorization':'Bearer good'})
+                res=cl.get('/api/movies/open/options?key=movie:45745')
+                self.assertEqual(res.status_code,200)
+                option=res.json['options'][0]
+                self.assertEqual(option['key'],'movie:45745')
+                self.assertEqual(option['resolution'],'1080p')
+                self.assertEqual(option['codec'],'VP9')
+                self.assertNotIn('url',option)
+                self.assertEqual(cl.get('/api/movies/open/options?key=movie:123').json['options'],[])
+                self.assertEqual(cl.get('/api/movies/open/options?key=tv:1').json['options'],[])
+                self.assertEqual(cl.get('/api/movies/open/options?key=https://example.org/video').status_code,400)
+                self.assertEqual(cl.get('/api/movies/open/options?key=movie:45745&url=https://example.org/video').status_code,400)
+                self.assertEqual(cl.get('/api/movies/open/options?key=movie:45745&key=movie:123').status_code,400)
+                requests_mock.assert_not_called();download_mock.assert_not_called()

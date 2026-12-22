@@ -543,6 +543,23 @@ def create_movies_blueprint(get_db_connection=None):
         except (requests.RequestException,RuntimeError,ValueError,TypeError):
             abort(503,description="TMDB catalogue temporarily unavailable")
 
+    @bp.route("/open/options")
+    def open_options():
+        cookie_owner()
+        if set(request.args)!={'key'} or len(request.args.getlist('key'))!=1:abort(400)
+        key=request.args.get('key','')
+        if not re.fullmatch(r'(?:movie|tv):[1-9][0-9]{0,11}',key):abort(400)
+        source=screenroom_open.source_info(key)
+        options=[]
+        if source and source.get('resolution') in ('1080p','1080p class','4K'):
+            # Only fixed, individually reviewed licensed sources are eligible.
+            # The source registry currently lists a single approved encode per identity.
+            option={**source,'key':key,'container':'WebM'}
+            if screenroom_open.SOURCES[key]['url'].endswith('.1080p.vp9.webm'):
+                option['codec']='VP9'
+            options.append(option)
+        return jsonify(key=key,options=options[:5])
+
     @bp.route("/open/download",methods=["POST"])
     def open_download():
         write_owner()

@@ -51,7 +51,7 @@ button,a.button{border-radius:.6rem;min-height:39px;font-size:.87rem;padding:.47
 @media(prefers-reduced-motion:reduce){.poster-button,.poster-overlay{transition:none!important}}
 
 .unavailable-pill{display:inline-flex;border:1px solid #ffffff24;background:#171822bb;padding:.7rem 1rem;border-radius:.6rem;color:#dbdbe5!important;font-weight:650}.poster-hint{color:#d3d0e4}
-.direct-progress{grid-column:1/-1;width:100%;min-width:0;background:#121722b8;border:1px solid #30394d;border-radius:.8rem;padding:.8rem .9rem}.direct-progress .queue-title{font-size:.85rem}.direct-progress .queue-detail{font-size:.76rem}.direct-progress .queue-detail span{white-space:normal;overflow-wrap:anywhere}.jobs .queue-row{padding:.55rem 0}.jobs .queue-detail button{min-height:32px;font-size:.74rem;padding:.25rem .65rem}.detail-content .direct-progress progress.live{height:7px;margin:.6rem 0 .35rem;max-width:none}.jobs progress.live{max-width:none}.detail-content .actions>.credit,.detail-content .actions>.unavailable-pill{grid-column:1/-1;width:100%;}.detail-content .actions>.primary:only-of-type{grid-column:1/-1}.direct-progress .queue-detail{gap:.45rem}.direct-progress .queue-title span.name{line-height:1.3}
+.options-panel{grid-column:1/-1;display:grid;gap:.55rem;min-width:0}.options-panel .option-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;background:#141a26;border:1px solid #30394d;border-radius:.8rem;padding:.75rem .9rem}.option-row .option-info{flex:1;min-width:11rem}.option-info h4{font-size:.88rem;margin:0 0 .3rem;color:#f4f6fa}.option-info p{font-size:.75rem;color:#aab4c8;margin:.2rem 0}.options-panel .options-count{color:#aab4c8;font-size:.76rem;margin:0}.options-panel .option-row button{min-height:40px;font-size:.8rem;flex-shrink:0}.detail-content .actions>.options-panel{grid-column:1/-1}.direct-progress{grid-column:1/-1;width:100%;min-width:0;background:#121722b8;border:1px solid #30394d;border-radius:.8rem;padding:.8rem .9rem}.direct-progress .queue-title{font-size:.85rem}.direct-progress .queue-detail{font-size:.76rem}.direct-progress .queue-detail span{white-space:normal;overflow-wrap:anywhere}.jobs .queue-row{padding:.55rem 0}.jobs .queue-detail button{min-height:32px;font-size:.74rem;padding:.25rem .65rem}.detail-content .direct-progress progress.live{height:7px;margin:.6rem 0 .35rem;max-width:none}.jobs progress.live{max-width:none}.detail-content .actions>.credit,.detail-content .actions>.unavailable-pill{grid-column:1/-1;width:100%;}.detail-content .actions>.primary:only-of-type{grid-column:1/-1}.direct-progress .queue-detail{gap:.45rem}.direct-progress .queue-title span.name{line-height:1.3}
 </style>
 </head>
 <body>
@@ -86,7 +86,7 @@ let helperTimer=0,helperAvail=false,helperData=null,helperSignature='',helperGen
 let queueTimer=0,queueSeq=0,queueRows=[],queueRecent=[],queueSpeed=null,queueError='',queueLast=null,queueDismissed=null,releaseNodes=new Map();
 let usenetItems=[],usenetNote='Enter a title and click Search.',usenetBusy=false,usenetSeq=0;
 const detailsCache=new Map(),detailNodes=new Map(),detailQueue=new Set(),detailFlight=new Map();
-let detailObserver;const librarySelection=new Map(),posterOpeners=new Map();let metadataRedraw=0,activeDetail=null;
+let detailObserver;const librarySelection=new Map(),posterOpeners=new Map(),reviewedOptions=new Map();let metadataRedraw=0,activeDetail=null;
 let initialToken='';
 try{initialToken=localStorage.getItem('calendarAuthToken')||'';}catch{}
 function note(el,text,error=false){el.textContent=text;el.dataset.error=String(error);}
@@ -101,7 +101,7 @@ async function json(path,options={}){
 }
 function closePlayer(){const v=$('#video');playingId='';v.pause();v.removeAttribute('src');v.load();$('#player').hidden=true;}
 function showSignIn(message=''){
- closeTitleDetail();stopDetails();detailsCache.clear();librarySelection.clear();posterOpeners.clear();clearTimeout(metadataRedraw);signedIn=false;openReady=false;openSources.clear();dismissedJobs.clear();clearTimeout(queueTimer);queueSeq++;queueRows=[];queueRecent=[];queueError='';queueLast=null;queueDismissed=null;releaseNodes.clear();clearTimeout(helperTimer);helperGeneration++;helperAvail=false;helperData=null;usenetItems=[];usenetSeq++;usenetBusy=false;usenetNote='Enter a title and click Search.';token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
+ closeTitleDetail();stopDetails();reviewedOptions.clear();detailsCache.clear();librarySelection.clear();posterOpeners.clear();clearTimeout(metadataRedraw);signedIn=false;openReady=false;openSources.clear();dismissedJobs.clear();clearTimeout(queueTimer);queueSeq++;queueRows=[];queueRecent=[];queueError='';queueLast=null;queueDismissed=null;releaseNodes.clear();clearTimeout(helperTimer);helperGeneration++;helperAvail=false;helperData=null;usenetItems=[];usenetSeq++;usenetBusy=false;usenetNote='Enter a title and click Search.';token='';items=[];jobs=[];clearTimeout(searchTimer);archiveRequest?.abort();archiveRequest=null;archive=[];archiveLoaded=false;archiveLoading=false;archiveError='';pending.clear();clearTimeout(timer);closePlayer();$('#loading').hidden=true;$('#app').hidden=true;$('#logout').hidden=true;$('#signin').hidden=false;
  $('#auth').elements.password.value='';note($('#auth-status'),message,Boolean(message));
 }
 function showLibrary(){
@@ -193,6 +193,33 @@ function watchDetails(id,card){
  card.dataset.detailId=id;detailObserver.observe(card);
 }
 function catalogView(){return view==='catalog';}
+async function searchReviewed(item){
+ const key=item.catalog_key,g=generation;if(!token||!/^(movie|tv):[1-9]\d{0,11}$/.test(key)||reviewedOptions.get(key)?.loading)return;
+ reviewedOptions.set(key,{loading:true});if(activeDetail?.item?.catalog_key===key)activeDetail.record.renderActions(activeDetail.item);
+ try{const data=await json(base+'/open/options?key='+encodeURIComponent(key));if(g!==generation||!signedIn)return;
+   const preferred=c=>({HEVC:0,H265:0,AV1:1,VP9:2,H264:3}[c]??4);
+   const results=Array.isArray(data.options)&&data.key===key?data.options.filter(o=>o?.key===key&&['1080p','1080p class','4K'].includes(o.resolution)&&Number.isFinite(o.size)&&o.size>0).sort((a,b)=>preferred(a.codec)-preferred(b.codec)||a.size-b.size).slice(0,5):[];
+   reviewedOptions.set(key,{results});
+ }catch(e){if(g!==generation)return;if(e.status===401||e.status===403){showSignIn(e.message);return;}reviewedOptions.set(key,{error:e.message});}
+ if(g===generation&&activeDetail?.item?.catalog_key===key&&!activeDetail.item.stored)activeDetail.record.renderActions(activeDetail.item);
+}
+function reviewedPanel(i){
+ const state=reviewedOptions.get(i.catalog_key),panel=el('div','','options-panel');
+ const search=button(state?.loading?'Searching…':state?.results?'Search again':'Find download options',()=>searchReviewed(i),!state?.results);search.disabled=Boolean(state?.loading)||!token;
+ panel.append(search);
+ if(state?.error){panel.append(el('p',state.error,'unavailable-pill'));return panel;}
+ if(!state?.results)return panel;
+ panel.append(el('p',state.results.length?state.results.length+' reviewed Full HD+ option'+(state.results.length===1?'':'s'):'No reviewed Full HD+ download available for this title.','options-count'));
+ for(const option of state.results){
+   const row=el('div','','option-row'),info=el('div','','option-info');
+   info.append(el('h4',option.resolution+' · '+(option.codec||option.container||'Video')),el('p',[bytes(option.size),option.codec?option.container:'Codec not verified',option.duration?durationText(option.duration):''].filter(Boolean).join(' · ')));
+   const supported=openSources.has(i.catalog_key),download=button('Download',()=>downloadOpen({...i,open_source:option}),true);
+   download.disabled=!openReady||!supported||!token;
+   if(!openReady||!supported)info.append(el('p',!openReady?'Licensed download service needs setup.':'Update the downloader service to enable this title.'));
+   row.append(info,download);panel.append(row);
+ }
+ return panel;
+}
 function makeProgress(value,label){
  const p=el('progress','','live');p.max=100;p.setAttribute('aria-label',label||'Download progress');
  if(typeof value==='number'&&Number.isFinite(value))p.value=Math.min(100,Math.max(0,value));return p;
@@ -461,16 +488,13 @@ function list(){
   const renderActions=i=>{
    actions.replaceChildren();
    if(commercial&&!i.stored){
-    if(i.open_source){
-     const current=jobs.find(j=>j.key===i.catalog_key),busy=pending.has(i.catalog_key)||['downloading','importing'].includes(current?.status);
-     const waiting=current?.status==='complete'&&Date.now()/1000-current.finished<180;
-     const supported=openSources.has(i.catalog_key);
-     if(busy||waiting){actions.append(transferRow(current||{status:'starting',title:i.title},{modal:true}));}
-     else{const b=button('Download to server',()=>downloadOpen(i),true);b.disabled=!openReady||!supported||!token;actions.append(b);
-       actions.append(el('p',!openReady?'Licensed download service needs setup.':!supported?'Update the downloader service to enable this title.':i.open_source.resolution+' · '+bytes(i.open_source.size),'credit'));
-       if(current?.status==='error')actions.append(transferRow(current,{modal:true}));}
-
-    }else actions.append(el('p','Not available on your server.','unavailable-pill'));
+    const current=jobs.find(j=>j.key===i.catalog_key),busy=pending.has(i.catalog_key)||['downloading','importing'].includes(current?.status);
+    const waiting=current?.status==='complete'&&Date.now()/1000-current.finished<180;
+    if(busy||waiting)actions.append(transferRow(current||{status:'starting',title:i.title},{modal:true}));
+    else{
+      actions.append(reviewedPanel(i));
+      if(current?.status==='error')actions.append(transferRow(current,{modal:true}));
+    }
     return;
    }
    const busy=pending.has(String(i.id))||jobs.some(j=>String(j.id)===String(i.id)&&j.status==='downloading');
