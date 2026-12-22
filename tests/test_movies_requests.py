@@ -1,0 +1,106 @@
+import json,os,tempfile,unittest
+from pathlib import Path
+from contextlib import closing
+from unittest.mock import patch,MagicMock
+from flask import Flask,request,jsonify
+import movies_requests as r
+import movies_tmdb_catalog as catalog
+import private_movies as m
+
+class RequestsTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.root=Path(self.temp.name)
+        self.env=patch.dict(os.environ,{'MINKER_MOVIES_DIR':str(self.root)})
+        self.env.start()
+        self.app=Flask(__name__)
+        @self.app.route('/api/auth/me')
+        def who_am_i():return jsonify(user={'username':'MinkerPro99' if request.headers.get('Authorization')=='Bearer good' else 'Other'})
+        self.app.register_blueprint(m.create_movies_blueprint())
+        self.client=self.app.test_client()
+        self.good={'Authorization':'Bearer good'}
+        self.bad={'Authorization':'Bearer bad'}
+        self.key='movie:45745'
+        with closing(catalog.database(self.root)) as c,c:
+            for key,kind,title in [(self.key,'movie','Sintel'),('tv:123','tv','Example series')]:
+                card={'catalog_key':key,'id':'catalog-'+key.replace(':','-'),'title':title,'type':'movie' if kind=='movie' else 'series','stored':False}
+                c.execute('INSERT INTO titles VALUES (?,?,?)',(key,json.dumps(card),1))
+    def tearDown(self):
+        self.env.stop();self.temp.cleanup()
+    def signin(self):self.client.post('/api/movies/session',headers=self.good)
+    def post(self,body,headers=None):return self.client.post('/api/movies/requests',json=body,headers=self.good if headers is None else headers)
+    def test_owner_only_get_and_write(self):
+        self.assertEqual(self.client.get('/api/movies/requests').status_code,401)
+        self.assertEqual(self.post({'key':self.key,'confirm':True},{}).status_code,401)
+        self.assertEqual(self.post({'key':self.key,'confirm':True},self.bad).status_code,403)
+        self.signin()
+        self.assertEqual(self.client.get('/api/movies/requests').status_code,200)
+        self.assertEqual(self.post({'key':self.key,'confirm':True},{}).status_code,401)
+    def test_idempotence_and_no_acquisition(self):
+        self.signin()
+        with patch.object(m.screenroom_open,'request') as transfer,patch.object(m.movies_usenet,'request',create=True) as usenet,patch.object(r,'seerr_status') as seerr:
+            for _ in range(2):
+                d=self.post({'key':self.key,'confirm':True})
+                self.assertEqual(d.status_code,200)
+                self.assertEqual(len(d.json['requests']),1)
+            self.assertEqual(self.client.get('/api/movies/requests').json['requests'][0]['key'],self.key)
+            self.assertEqual(self.client.delete('/api/movies/requests',headers=self.good,json={'key':self.key,'confirm':True}).json['requests'],[])
+            transfer.assert_not_called();usenet.assert_not_called();seerr.assert_not_called()
+    def test_scopes_and_invalid_identity(self):
+        for bad in [{'key':'https://example.org','confirm':True},{'key':self.key,'confirm':True,'url':'x'},{'key':self.key,'confirm':False},{'key':self.key,'season':1,'confirm':True},{'key':'tv:123','episode':2,'confirm':True},{'key':'tv:123','season':True,'confirm':True}]:
+            self.assertEqual(self.post(bad).status_code,400)
+        self.assertEqual(self.post({'key':'movie:999999','confirm':True}).status_code,404)
+        self.assertEqual(self.post({'key':'tv:123','season':1,'episode':2,'confirm':True}).json['requests'][0]['scope'],'1:2')
+        self.assertEqual(len(self.post({'key':'tv:123','season':2,'confirm':True}).json['requests']),2)
+    def test_seerr_no_token_and_fixed_read_only_redacted(self):
+        self.signin()
+        self.assertEqual(self.client.get('/api/movies/seerr/status?key='+self.key).json['configured'],False)
+        t=self.root/'seerr-token.txt';t.write_text('a'*32);t.chmod(0o600)
+        resp=MagicMock();resp.status_code=200
+        resp.iter_content.return_value=[json.dumps({'id':45745,'mediaInfo':{'tmdbId':45745,'status':5,'requests':[{'id':1,'status':2,'requestedBy':{'jellyfinAuthToken':'SECRET'}}]}}).encode()]
+        sess=MagicMock();sess.get.return_value.__enter__.return_value=resp
+        with patch.object(r.requests,'Session') as session:
+            session.return_value.__enter__.return_value=sess
+            d=self.client.get('/api/movies/seerr/status?key='+self.key).json
+            self.assertEqual(d,{'configured':True,'key':self.key,'status':'available','requests':[{'id':1,'status':'approved'}]})
+            self.assertEqual(sess.get.call_args.args[0],'http://127.0.0.1:15055/api/v1/movie/45745')
+            self.assertFalse(sess.get.call_args.kwargs['allow_redirects']);sess.post.assert_not_called()
+            self.assertEqual(self.client.get('/api/movies/seerr/status?key='+self.key+'&url=https://example.org').status_code,400)
+            self.assertEqual(self.client.get('/api/movies/seerr/status?key=tv:123').json['status'],'unavailable')
+    def test_episode_endpoint_validation(self):
+        self.assertEqual(self.client.get('/api/movies/series?key=tv:123').status_code,401)
+        self.signin()
+        with patch.object(m.movies_episodes,'episodes',return_value={'key':'tv:123','season':1,'episodes':[]}) as ep:
+            self.assertEqual(self.client.get('/api/movies/series?key=movie:123').status_code,400)
+            self.assertEqual(self.client.get('/api/movies/series?key=tv:123&season=-1').status_code,400)
+            self.assertEqual(self.client.get('/api/movies/series?key=tv:123&season=1&season=2').status_code,400)
+            self.assertEqual(self.client.get('/api/movies/series?key=tv:123&season=1').status_code,200)
+            ep.assert_called_once_with(self.root,'tv:123',1)
+
+    def test_playback_requires_owned_local_file(self):
+        self.signin()
+        folder=self.root/'library'/'movies'
+        folder.mkdir(parents=True);(folder/'Sintel.webm').write_bytes(b'video')
+        identifier=next(k for k in m._library(self.root) if k.startswith('local-'))
+        self.assertEqual(self.client.post('/api/movies/playback',json={'id':identifier,'position':12,'duration':20}).status_code,401)
+        self.assertEqual(self.client.post('/api/movies/playback',headers=self.good,json={'id':'local-'+'f'*32,'position':12,'duration':20}).status_code,404)
+        d=self.client.post('/api/movies/playback',headers=self.good,json={'id':identifier,'position':12,'duration':20})
+        self.assertEqual(d.status_code,200);self.assertEqual(d.json['history']['resumePosition'],12)
+        self.assertEqual(self.client.get('/api/movies/playback').json['history'][0]['id'],identifier)
+        self.assertEqual(self.client.post('/api/movies/playback',headers=self.good,json={'id':identifier,'position':21,'duration':20}).status_code,400)
+
+    def test_subtitle_endpoints_private_and_exact(self):
+        self.signin()
+        folder=self.root/'library'/'movies'
+        folder.mkdir(parents=True)
+        (folder/'Sintel.webm').write_bytes(b'video')
+        (folder/'Sintel.en.srt').write_text('1\n00:00:00,000 --> 00:00:01,000\nTest caption\n')
+        identifier=next(k for k in m._library(self.root) if k.startswith('local-'))
+        path='/api/movies/items/'+identifier+'/subtitles'
+        other=self.app.test_client()
+        self.assertEqual(other.get(path).status_code,401)
+        d=self.client.get(path); self.assertEqual(d.status_code,200)
+        track=d.json['tracks'][0];self.assertEqual(track['language'],'en')
+        v=self.client.get(path+'/'+track['id']);self.assertEqual(v.status_code,200);self.assertTrue(v.data.startswith(b'WEBVTT'));self.assertIn(b'Test caption',v.data)
+        self.assertEqual(other.get(path+'/'+track['id']).status_code,401)
+        self.assertEqual(self.client.get(path+'/sub-'+'f'*32).status_code,404)

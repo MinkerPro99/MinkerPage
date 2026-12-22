@@ -170,3 +170,42 @@ is not shown as an imported video until the media helper confirms it. The
 browser checks about every 2.5 seconds while downloading and less frequently
 when idle, pausing when the tab is hidden. This does not initiate searches or
 transfers, and never sends credentials to the browser.
+
+## Private discovery, requests, and playback history
+
+Screenroom keeps canonical TMDB keys (`movie:<id>`, `tv:<id>`) separate
+from the shared verified media library. TV season and episode details come
+from TMDB metadata only; Play appears for the exact matching local episode
+after verified Full HD+ media is visible. The browser refreshes library
+availability every 30 seconds when idle and more frequently during transfers.
+
+Request adds a durable owner-only wishlist entry, scoped to a title, season,
+or episode. The Catalog's Requested filter shows those entries; Remove request
+removes only the wishlist record, never the media. Requests do not create
+acquisition jobs. Reviewed sources retain the explicit Download flow and
+respect the selected Full HD+/4K and optional maximum size preference.
+No indexer or acquisition automation services were added.
+
+Seerr is optional. To show its existing availability and request status in
+the detail dialog, place the operator's Seerr API key in the private media
+root as `seerr-token.txt` (0600, owner of API process). The backend accesses
+only the fixed localhost Seerr movie/TV detail GET endpoints, projects
+the exact identity and status, and never forwards API keys, users, URLs,
+or credentials. Seerr state alone never makes a title playable or downloadable;
+the local file remains authoritative. No Seerr request submission or approval
+is performed by Screenroom. The existing Seerr trial can remain independently
+accessible over the SSH tunnel.
+
+Watch history stores resume positions for exact validated local file IDs in
+a private SQLite database. The Library's Watch history filter lists still
+available items, and playback resumes using the browser's video player.
+Existing sibling .vtt or .srt captions (matching the video stem, with an
+optional language suffix) are served privately, with UTF-8 SRT converted
+to WebVTT. Captions and browser-supported audio track selection remember
+language preferences on that device. Audio switching depends on the
+browser and actual tracks; this release does not transcode media via Jellyfin
+or retrieve subtitles from outside services.
+
+All new state is in the existing private media root; no service restart
+beyond the normal deployed MinkerPage API is necessary. No new public port,
+file organizer, automatic downloader, or destructive migration is introduced.

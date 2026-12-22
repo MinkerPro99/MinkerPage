@@ -21,6 +21,11 @@ import movies_usenet
 import movies_helper_client
 import movies_jellyfin
 import movies_tmdb_catalog
+import movies_requests
+import movies_episodes
+import movies_playback
+import movies_subtitles
+import sqlite3
 import screenroom_open
 import movies_posters
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
@@ -542,6 +547,96 @@ def create_movies_blueprint(get_db_connection=None):
             return jsonify(data)
         except (requests.RequestException,RuntimeError,ValueError,TypeError):
             abort(503,description="TMDB catalogue temporarily unavailable")
+
+    @bp.route("/items/<item_id>/subtitles")
+    def subtitle_tracks(item_id):
+        cookie_owner()
+        if not movies_playback.LOCAL_ID.fullmatch(item_id):abort(404)
+        root=_root();item=find(root,item_id)
+        if not _stored(root,item):abort(404)
+        return jsonify(tracks=movies_subtitles.tracks(root,item["path"]))
+
+    @bp.route("/items/<item_id>/subtitles/<track_id>")
+    def subtitle_file(item_id,track_id):
+        cookie_owner()
+        if not movies_playback.LOCAL_ID.fullmatch(item_id) or not re.fullmatch(r"sub-[a-f0-9]{32}",track_id):abort(404)
+        root=_root();item=find(root,item_id)
+        if not _stored(root,item):abort(404)
+        content=movies_subtitles.vtt(root,item["path"],track_id)
+        if content is None:abort(404)
+        return Response(content,content_type="text/vtt; charset=utf-8")
+
+    @bp.route("/playback", methods=["GET","POST"])
+    def playback_history():
+        if request.method=="GET":
+            cookie_owner()
+            try:
+                root=_root(); local=_library(root)
+                history=[r for r in movies_playback.recent(root,100) if r["id"] in local and _stored(root,local[r["id"]])]
+                return jsonify(history=history)
+            except (OSError,sqlite3.Error,RuntimeError):
+                abort(503,description="Playback history unavailable")
+        write_owner()
+        body=request.get_json(silent=True)
+        if not isinstance(body,dict) or set(body)!={"id","position","duration"}:abort(400)
+        identifier=body.get("id")
+        if not isinstance(identifier,str) or not movies_playback.LOCAL_ID.fullmatch(identifier):abort(400)
+        try:
+            root=_root();item=_library(root).get(identifier)
+            if item is None or not _stored(root,item):abort(404)
+            return jsonify(history=movies_playback.record(root,identifier,body.get("position"),body.get("duration")))
+        except ValueError:abort(400,description="Invalid playback position")
+        except (OSError,sqlite3.Error,RuntimeError):abort(503,description="Playback history unavailable")
+
+    @bp.route("/series")
+    def series_metadata():
+        cookie_owner()
+        if set(request.args) not in ({"key"},{"key","season"}) or any(len(request.args.getlist(k))!=1 for k in request.args):abort(400)
+        key=request.args.get("key","")
+        if not re.fullmatch(r"tv:[1-9][0-9]{0,11}",key):abort(400)
+        try:
+            if "season" in request.args:
+                season=request.args.get("season","")
+                if not re.fullmatch(r"0|[1-9][0-9]{0,2}",season):abort(400)
+                return jsonify(movies_episodes.episodes(_root(),key,int(season)))
+            return jsonify(movies_episodes.seasons(_root(),key))
+        except (requests.RequestException,RuntimeError,ValueError,TypeError):
+            abort(503,description="Series metadata temporarily unavailable")
+
+    @bp.route("/requests", methods=["GET", "POST", "DELETE"])
+    def movie_requests():
+        if request.method == "GET":
+            cookie_owner()
+            try:
+                return jsonify(requests=movies_requests.rows(_root()))
+            except (OSError, sqlite3.Error, RuntimeError):
+                abort(503,description="Private request list unavailable")
+        write_owner()
+        body=request.get_json(silent=True)
+        if not isinstance(body,dict) or set(body)-{"key","season","episode","confirm"} or body.get("confirm") is not True:
+            abort(400)
+        key=body.get("key")
+        try:
+            movies_requests.scope(key,body.get("season"),body.get("episode"))
+            root=_root()
+            if request.method == "POST":
+                if not movies_requests.add(root,key,body.get("season"),body.get("episode")):
+                    abort(404,description="Open the catalog title before requesting it.")
+            else:
+                movies_requests.remove(root,key,body.get("season"),body.get("episode"))
+            return jsonify(requests=movies_requests.rows(root))
+        except ValueError:
+            abort(400,description="Invalid request or request list full")
+        except (OSError,sqlite3.Error,RuntimeError):
+            abort(503,description="Private request list unavailable")
+
+    @bp.route("/seerr/status")
+    def seerr_title_status():
+        cookie_owner()
+        if set(request.args)!={"key"} or len(request.args.getlist("key"))!=1:abort(400)
+        key=request.args.get("key")
+        if not movies_requests.valid_key(key):abort(400)
+        return jsonify(movies_requests.seerr_status(_root(),key))
 
     @bp.route("/open/options")
     def open_options():
