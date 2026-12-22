@@ -40,6 +40,10 @@ class BridgeError(Exception):
     """Only fixed, public-safe error strings are used."""
 
 
+class SubmissionUnconfirmed(BridgeError):
+    """A submission may have reached SABnzbd; never retry automatically."""
+
+
 def config(root):
     path = root / 'usenet-settings.json'
     try:
@@ -61,12 +65,12 @@ def config(root):
     return key, {h.lower() for h in hosts}
 
 
-def bounded(response, limit):
+def bounded(response, limit, budget=30):
     response.raise_for_status()
     if response.status_code != 200:
         raise BridgeError('The download service returned an unexpected response.')
     content = bytearray()
-    end = time.monotonic() + 30
+    end = time.monotonic() + budget
     for chunk in response.iter_content(32768):
         content.extend(chunk)
         if len(content) > limit or time.monotonic() > end:
@@ -74,17 +78,17 @@ def bounded(response, limit):
     return bytes(content)
 
 
-def sab(key, mode, fields=None, nzb=None):
+def sab(key, mode, fields=None, nzb=None, timeout=(3,22), budget=30):
     params = {'mode': mode, 'output': 'json', 'apikey': key, **(fields or {})}
     try:
         with requests.Session() as session:
             session.trust_env = False
             if nzb is None:
-                response = session.get(SAB, params=params, timeout=(3, 22), stream=True, allow_redirects=False)
+                response = session.get(SAB, params=params, timeout=timeout, stream=True, allow_redirects=False)
             else:
                 response = session.post(SAB, data=params, files={'nzbfile': ('selected.nzb', nzb, 'application/x-nzb')}, timeout=(3, 22), stream=True, allow_redirects=False)
             with response:
-                raw = bounded(response, MAX_RESPONSE)
+                raw = bounded(response, MAX_RESPONSE, budget)
         data = json.loads(raw)
     except (requests.RequestException, ValueError, OSError):
         raise BridgeError('SABnzbd could not be reached or returned an invalid response.') from None
@@ -218,7 +222,7 @@ def fetch_nzb(url, hosts):
     return raw, total
 
 
-def enqueue(root, token):
+def enqueue(root, token, require_import=False):
     key, hosts = config(root)
     if not isinstance(token, str) or not TOKEN.fullmatch(token):
         raise BridgeError('Search again and select a valid result.')
@@ -242,6 +246,8 @@ def enqueue(root, token):
                 helper=movies_helper_client.request('GET','/status')
                 auto=helper.get('autoImport') is True
             except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
+            if require_import and (not auto or helper.get('importTracking') is not True):
+                raise BridgeError('Update the Screenroom helper before catalog downloads; tracked auto-import is required.')
             script='None'
             if auto:
                 scripts=sab(key,'get_scripts').get('scripts',[])
@@ -253,9 +259,13 @@ def enqueue(root, token):
         if shutil.disk_usage(root).free < 2 * actual + 15 * GIB:
             raise BridgeError('Not enough free server space for the selected NZB.')
         job_name = re.sub(r'[^A-Za-z0-9 ._()-]', '_', title).strip(' .')[:150] or 'Screenroom download'
-        result = sab(key, 'addfile', {'cat': '*', 'script': script, 'priority': 0, 'pp': 2, 'nzbname': job_name}, nzb=data)
-        if result.get('status') is not True or not result.get('nzo_ids'):
-            raise BridgeError('The download was not confirmed. Check SABnzbd before submitting again.')
+        try:
+            result = sab(key, 'addfile', {'cat': '*', 'script': script, 'priority': 0, 'pp': 2, 'nzbname': job_name}, nzb=data)
+        except BridgeError:
+            raise SubmissionUnconfirmed('Submission outcome is unknown. Check SABnzbd before submitting again.') from None
+        ids=result.get('nzo_ids')
+        if result.get('status') is not True or not isinstance(ids,list) or len(ids)!=1 or not public_job_id(ids[0]):
+            raise SubmissionUnconfirmed('The download was not confirmed. Check SABnzbd before submitting again.')
         if auto:
             try:
                 movies_helper_client.request('POST','/track',{'ids':result['nzo_ids'],'kind':kind,'confirm':True})

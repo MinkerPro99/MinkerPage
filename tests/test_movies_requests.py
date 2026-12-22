@@ -183,7 +183,7 @@ class RequestsTest(unittest.TestCase):
             self.assertEqual(a.status_code,200)
             row=a.json['requests'][0]
             self.assertEqual(row['reason'],'source_not_registered')
-            self.assertIn('No search or download job was sent',row['message'])
+            self.assertIn('This request did not submit a download',row['message'])
             self.assertEqual(self.client.get('/api/movies/requests').json['requests'][0]['reason'],'source_not_registered')
             b=self.post({'key':self.key,'confirm':True,'acquire':True,'quality':{'min':'2160','max':0}})
             mismatch=next(x for x in b.json['requests'] if x['key']==self.key)

@@ -67,6 +67,26 @@ class Helper:
                 except (OSError,ValueError,TypeError):continue
         return out
 
+    def tracked_import(self,key):
+        """Read one exact job's sanitized status; never initiate an import."""
+        if not isinstance(key,str) or not NZO.fullmatch(key):raise Refused('Invalid download selection.')
+        with self.import_lock:
+            path=self.tracked/(key+'.json')
+            try:
+                fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                with os.fdopen(fd,'r',encoding='utf8') as source:
+                    info=os.fstat(source.fileno())
+                    if not stat.S_ISREG(info.st_mode) or info.st_size>8192:raise Refused('Import status unavailable.')
+                    data=json.load(source)
+                if not isinstance(data,dict):raise ValueError()
+                status=data.get('status')
+                if status not in ('waiting','importing','imported','held','failed'):raise ValueError()
+                ids=data.get('libraryIds',[])
+                if not isinstance(ids,list):raise ValueError()
+                return {'id':key,'status':status,'libraryIds':[i for i in ids[:30] if isinstance(i,str) and ID.fullmatch(i)]}
+            except FileNotFoundError:return {'id':key,'status':'untracked','libraryIds':[]}
+            except (OSError,ValueError,TypeError):raise Refused('Import status unavailable.') from None
+
     def watch(self):
         while True:
             try:self.check_imports()
@@ -344,7 +364,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def answer(self,value,code=200):
         body=json.dumps(value).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def do_GET(self):
-        if self.path=='/status':self.answer({'job':self.server.helper.status(),'autoImport':self.server.helper.staging is not None,'canDelete':True,'imports':self.server.helper.import_status()})
+        if self.path=='/status':self.answer({'job':self.server.helper.status(),'autoImport':self.server.helper.staging is not None,'importTracking':True,'canDelete':True,'imports':self.server.helper.import_status()})
+        elif self.path.startswith('/imports/') and NZO.fullmatch(self.path[9:]):
+            try:self.answer(self.server.helper.tracked_import(self.path[9:]))
+            except (Refused,OSError):self.answer({'error':'Import status unavailable.'},503)
         elif self.path.startswith('/preview/') and ID.fullmatch(self.path[9:]):
             try:self.answer(self.server.helper.preview(self.path[9:]))
             except (Refused,OSError):self.answer({'error':'Frame unavailable.'},404)
