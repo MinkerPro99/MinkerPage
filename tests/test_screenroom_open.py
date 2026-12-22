@@ -1,5 +1,5 @@
 import email.message,io,json,os,pathlib,subprocess,tempfile,time,unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from flask import Flask,request,jsonify
 import screenroom_open as o
 import private_movies as m
@@ -54,7 +54,9 @@ class OpenDownloads(unittest.TestCase):
         def tick(_):
             for marker in (self.staging/'.screenroom-completed').glob('*.json'):os.utime(marker,(time.time()-8,time.time()-8))
             helper.check_imports()
-        with patch.dict(o.SOURCES[key],{'size':len(data)}),patch.object(o,'open_source',return_value=Response(data,len(data))),patch.object(o,'helper_request',side_effect=request),patch.object(o.time,'sleep',side_effect=tick),patch('screenroom_helper.shutil.which',return_value=None):
+        # Do not patch the shared time module: subprocess timers use it too.
+        clock=Mock(wraps=time);clock.sleep.side_effect=tick
+        with patch.dict(o.SOURCES[key],{'size':len(data)}),patch.object(o,'open_source',return_value=Response(data,len(data))),patch.object(o,'helper_request',side_effect=request),patch.object(o,'time',clock),patch('screenroom_helper.shutil.which',return_value=None):
             self.worker.run(key,folder,self.staging/'.screenroom-completed')
         self.assertEqual(self.worker.status()['status'],'complete')
         base=o.canonical(key);target=self.media/'movies'/base/(base+'.webm');self.assertEqual(target.read_bytes(),data)
