@@ -4,6 +4,7 @@ One explicit CPU-limited HEVC job at a time. Never overwrites or deletes a sourc
 """
 from __future__ import annotations
 import argparse
+import base64
 import errno
 import hashlib
 import http.server
@@ -38,6 +39,7 @@ class Helper:
         self.staging=staging.resolve(strict=True) if staging else None
         self.tracked=self.state/'tracked';self.tracked.mkdir(mode=0o700,exist_ok=True)
         self.import_lock=threading.Lock()
+        self.inspect_lock=threading.BoundedSemaphore(2);self.metadata_cache={};self.preview_cache={}
         if self.staging:threading.Thread(target=self.watch,daemon=True).start()
 
     def record(self,key,data):
@@ -227,9 +229,9 @@ class Helper:
             except OSError:raise Refused('The selected video could not be deleted.') from None
             return {'deleted':True,'id':id,'title':path.name}
 
-    def probe(self,path):
+    def probe(self,path,timeout=30):
         try:
-            p=subprocess.run([self.ffprobe,'-v','error','-protocol_whitelist','file,pipe','-format_whitelist','mov,mp4,m4a,3gp,3g2,mj2,matroska,webm','-show_format','-show_streams','-of','json',str(path)],stdin=subprocess.DEVNULL,capture_output=True,timeout=30,check=True)
+            p=subprocess.run([self.ffprobe,'-v','error','-protocol_whitelist','file,pipe','-format_whitelist','mov,mp4,m4a,3gp,3g2,mj2,matroska,webm','-show_format','-show_streams','-of','json',str(path)],stdin=subprocess.DEVNULL,capture_output=True,timeout=timeout,check=True)
             if len(p.stdout)>1024*1024:raise ValueError()
             info=json.loads(p.stdout);tracks=info['streams'];v=next(t for t in tracks if t.get('codec_type')=='video' and not t.get('disposition',{}).get('attached_pic'))
             duration=float(info['format']['duration']); width=int(v['width']);height=int(v['height'])
@@ -237,6 +239,41 @@ class Helper:
             return {'codec':v.get('codec_name'),'index':int(v['index']),'duration':duration,'width':width,'height':height,'audio':sum(t.get('codec_type')=='audio' for t in tracks),'subtitles':sum(t.get('codec_type')=='subtitle' for t in tracks),'pixel':v.get('pix_fmt',''),'transfer':v.get('color_transfer','')}
         except (OSError,subprocess.SubprocessError,KeyError,StopIteration,ValueError,TypeError):
             raise Refused('Video metadata could not be validated.') from None
+
+    def inspect(self,id):
+        """Read local video metadata in the isolated, unprivileged service."""
+        if not self.inspect_lock.acquire(blocking=False):
+            raise Refused('Metadata reader is busy.')
+        try:
+            path=self.find(id);key=(id,self.identity(path.stat()))
+            result=self.metadata_cache.get(key)
+            if result is None:
+                info=self.probe(path,timeout=2.5)
+                result={k:info[k] for k in ('width','height','duration','codec')}
+                if len(self.metadata_cache)>=512:self.metadata_cache.clear()
+                self.metadata_cache[key]=result
+            return result
+        finally:self.inspect_lock.release()
+
+    def preview(self,id):
+        """Generate a small frame from an existing authorized local video."""
+        if not self.inspect_lock.acquire(blocking=False):
+            raise Refused('Metadata reader is busy.')
+        try:
+            path=self.find(id);key=(id,self.identity(path.stat()))
+            if key in self.preview_cache:return self.preview_cache[key]
+            p=subprocess.run([self.ffmpeg,'-v','error','-protocol_whitelist','file,pipe','-format_whitelist','mov,mp4,m4a,3gp,3g2,mj2,matroska,webm',
+                              '-threads','1','-ss','1','-i',str(path),'-an','-sn','-dn','-frames:v','1','-vf','scale=360:-2',
+                              '-c:v','mjpeg','-q:v','6','-threads','1','-f','image2pipe','pipe:1'],
+                             stdin=subprocess.DEVNULL,capture_output=True,timeout=2.8,check=True)
+            data=p.stdout
+            if not (3<len(data)<=80*1024 and data.startswith(b'\xff\xd8\xff')):raise Refused('Frame preview unavailable.')
+            if len(self.preview_cache)>=48:self.preview_cache.clear()
+            result={'jpeg':base64.b64encode(data).decode('ascii')}
+            self.preview_cache[key]=result
+            return result
+        except (OSError,subprocess.SubprocessError):raise Refused('Frame preview unavailable.') from None
+        finally:self.inspect_lock.release()
 
     def status(self):
         with self.lock: return dict(self.job) if self.job else None
@@ -308,6 +345,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body=json.dumps(value).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def do_GET(self):
         if self.path=='/status':self.answer({'job':self.server.helper.status(),'autoImport':self.server.helper.staging is not None,'canDelete':True,'imports':self.server.helper.import_status()})
+        elif self.path.startswith('/preview/') and ID.fullmatch(self.path[9:]):
+            try:self.answer(self.server.helper.preview(self.path[9:]))
+            except (Refused,OSError):self.answer({'error':'Frame unavailable.'},404)
+        elif self.path.startswith('/inspect/') and ID.fullmatch(self.path[9:]):
+            try:self.answer(self.server.helper.inspect(self.path[9:]))
+            except (Refused,OSError):self.answer({'error':'Local metadata unavailable.'},503)
         else:self.answer({'error':'Not found'},404)
     def do_POST(self):
         if self.path not in ('/compress','/track','/delete'):self.answer({'error':'Not found'},404);return

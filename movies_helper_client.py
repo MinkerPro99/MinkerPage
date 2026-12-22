@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import re
 import socket
 from pathlib import Path
 
@@ -16,7 +17,7 @@ class LocalConnection(http.client.HTTPConnection):
         self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.sock.settimeout(self.timeout);self.sock.connect(self.path)
 
 def request(method, route, data=None):
-    if (method,route) not in {('GET','/status'),('POST','/compress'),('POST','/track'),('POST','/delete')}:
+    if (method,route) not in {('GET','/status'),('POST','/compress'),('POST','/track'),('POST','/delete')} and not (method=='GET' and re.fullmatch(r'/(?:inspect|preview)/local-[0-9a-f]{32}',route)):
         raise ValueError('Unsupported media-helper action')
     path=Path(os.environ.get('MINKER_MOVIES_HELPER_SOCKET',DEFAULT))
     if not path.is_absolute() or not path.is_socket() or path.is_symlink():raise HelperUnavailable('Private media helper is not installed yet.')

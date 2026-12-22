@@ -1,6 +1,7 @@
 """Owner-only media library. No background fetching until a user requests a save."""
 from __future__ import annotations
 
+import base64
 import fcntl
 import hashlib
 import json
@@ -18,6 +19,7 @@ import movies_archive
 import movies_discovery
 import movies_usenet
 import movies_helper_client
+import movies_posters
 from flask import Blueprint, Response, abort, current_app, jsonify, request, send_file, stream_with_context
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import HTTPException
@@ -164,6 +166,15 @@ def _saved_archive(root):
     return items
 
 
+def _local_title(stem):
+    """Display-only metadata for files already in the private library."""
+    label=re.sub(r"[._]+"," ",stem).strip()
+    match=re.match(r"^(.+?)[ (]+((?:19|20)\d{2})(?:[ )\-]|$)",label)
+    if match:return match[1].strip(" ._-"),match[2],label
+    clean=re.split(r"\s+(?:[0-9]{3,4}[pi]|4K|UHD|WEB[- ]?(?:DL|Rip)|BluRay|HEVC|x26[45])\b",label,maxsplit=1,flags=re.I)[0].strip(" ._-")
+    return clean or label,None,label
+
+
 def _library(root):
     items = _catalog(root)
     items.update(_saved_archive(root))
@@ -179,12 +190,18 @@ def _library(root):
         relative = path.relative_to(media_root)
         identifier = "local-" + hashlib.sha256(str(relative).encode()).hexdigest()[:32]
         match = EPISODE.search(path.stem)
-        title = path.stem.replace("_", " ").replace(".", " ")
-        item = {"id": identifier, "title": title, "type": "series" if match else "movie", "path": path,
-                "source": "Your server library"}
+        title, year, file_title = _local_title(path.stem)
+        item = {"id": identifier, "title": title, "year": year, "file_title": file_title, "type": "series" if match else "movie", "path": path,
+                "source": "Your server library", "thumbnail":"/api/movies/thumbnail/"+identifier,"artwork_kind":"frame"}
         if match:
-            item.update(series=relative.parts[0] if len(relative.parts) > 1 else title[:match.start()].strip(),
+            series=relative.parts[1] if len(relative.parts)>2 and relative.parts[0]=='series' else path.stem[:match.start()].replace('.',' ').replace('_',' ').strip(' -')
+            item.update(title=series or title,series=series,
                         season=int(match.group(1)), episode=int(match.group(2)))
+        # Optional user-provided artwork is served only to the authenticated owner.
+        for poster in (path.with_suffix('.jpg'),path.with_suffix('.png'),*((path.parent/'poster.jpg',path.parent/'poster.png') if len(relative.parts)>2 else ())):
+            if _safe_file(root,poster) and 0<poster.stat().st_size<=5*1024**2:
+                item["poster_path"]=poster;item["artwork_kind"]="poster"
+                break
         items[identifier] = item
     return items
 
@@ -206,7 +223,7 @@ def _used(root):
 
 def _public(root, item):
     stored = _stored(root, item)
-    result = {k: v for k, v in item.items() if k not in {"path", "url", "archive_identifier"}}
+    result = {k: v for k, v in item.items() if k not in {"path", "url", "archive_identifier", "poster_path"}}
     if item.get("archive_identifier"):
         result["thumbnail"]="/api/movies/thumbnail/"+item["id"]
     result.update(stored=stored, downloadable=stored or bool(item.get("url")),
@@ -426,6 +443,29 @@ def create_movies_blueprint(get_db_connection=None):
     @bp.route("/thumbnail/<item_id>")
     def thumbnail(item_id):
         cookie_owner()
+        if re.fullmatch(r"local-[0-9a-f]{32}",item_id):
+            root=_root()
+            item=_library(root).get(item_id)
+            poster=item.get("poster_path") if item else None
+            if not item:abort(404)
+            if not poster:
+                try:
+                    data=base64.b64decode(movies_helper_client.request("GET","/preview/"+item_id).get("jpeg",""),validate=True)
+                    if not (3<len(data)<=80*1024 and data.startswith(b"\xff\xd8\xff")):abort(404)
+                    return Response(data,mimetype="image/jpeg")
+                except (ValueError,movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):abort(404)
+            if not _safe_file(root,poster) or poster.stat().st_size>5*1024**2:abort(404)
+            try:
+                fd=os.open(poster,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                with os.fdopen(fd,"rb") as f:
+                    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):abort(404)
+                    data=f.read(5*1024**2+1)
+                if not 0<len(data)<=5*1024**2:abort(404)
+                if data.startswith(b"\xff\xd8\xff"):typ="image/jpeg"
+                elif data.startswith(b"\x89PNG\r\n\x1a\n"):typ="image/png"
+                else:abort(404)
+                return Response(data,mimetype=typ)
+            except OSError:abort(404)
         if not item_id.startswith("ia-") or not movies_archive.ID.fullmatch(item_id[3:]):
             abort(404)
         try:
@@ -442,7 +482,7 @@ def create_movies_blueprint(get_db_connection=None):
         if kind not in ("all","movie","series"):
             abort(400)
         try:
-            return jsonify(movies_discovery.search(request.args.get("q",""),kind,page))
+            return jsonify(movies_discovery.search(request.args.get("q",""),kind,page,metadata_key=movies_posters.token(_root())))
         except (requests.RequestException,RuntimeError,ValueError,TypeError):
             abort(503,description="Discovery catalog temporarily unavailable")
 
@@ -560,8 +600,16 @@ def create_movies_blueprint(get_db_connection=None):
             raise
         # Metadata only; no video source is opened by this endpoint.
         result=_public(root,item)
-        return jsonify(resolution=result.get("resolution"),duration=result.get("duration"),
-                       size=result.get("size"),downloadable=result["downloadable"])
+        extra={}
+        if re.fullmatch(r"local-[0-9a-f]{32}",item_id) and result.get("stored"):
+            try:
+                info=movies_helper_client.request("GET","/inspect/"+item_id)
+                w,h,d=info.get("width"),info.get("height"),info.get("duration")
+                if isinstance(w,int) and isinstance(h,int) and 0<w<=4096 and 0<h<=2160 and isinstance(d,(int,float)) and 0<d<=28800:
+                    extra.update(resolution=f"{w}×{h}",duration=d,width=w,height=h)
+            except (movies_helper_client.HelperUnavailable,movies_helper_client.HelperRejected):pass
+        return jsonify(resolution=extra.get("resolution",result.get("resolution")),duration=extra.get("duration",result.get("duration")),
+                       width=extra.get("width"),height=extra.get("height"),size=result.get("size"),downloadable=result["downloadable"])
 
     @bp.route("/items/<item_id>/save", methods=["POST"])
     def save(item_id):

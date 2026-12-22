@@ -181,7 +181,7 @@ def _wiki(query):
     return result
 
 
-def search(query,kind,page):
+def search(query,kind,page,metadata_key=""):
     query=clean(query,100)
     items=[]
     if kind!="series":
@@ -197,6 +197,19 @@ def search(query,kind,page):
             else:
                 tasks.append(pool.submit(_chart))
         if kind!="movie":tasks.append(pool.submit(_tv,query))
+        if query and metadata_key:
+            # Metadata only; no source matching or download actions.
+            def tmdb_catalog():
+                import movies_posters
+                out=[]
+                for row in movies_posters.tmdb(query,metadata_key,kind):
+                    title=row['title'];kind_=row['type'];year=row.get('year')
+                    out.append(card("tmdb-"+hashlib.sha256((kind_+title+str(year)).encode()).hexdigest()[:20],title,kind_,year=year,
+                        thumbnail=row['thumbnail'],source='TMDB',source_link='https://www.themoviedb.org',
+                        viewing_url="https://www.justwatch.com/ch/Suche?"+urlencode({"q":title}),viewing_label='Check Swiss viewing options',
+                        availability='Catalog metadata; provider availability varies'))
+                return out
+            tasks.append(pool.submit(tmdb_catalog))
         failures=0
         for task in tasks:
             try:items.extend(task.result())
@@ -205,10 +218,13 @@ def search(query,kind,page):
     if failures==len(tasks) and not items:
         raise RuntimeError("Discovery providers temporarily unavailable")
     # Deduplicate records by normalized title/year, preferring the verified provider cards.
-    unique=[];seen=set()
+    unique=[];seen={}
     for item in items:
-        key=re.sub(r"[^\w]+","",item["title"].casefold())
-        if key in seen:continue
-        seen.add(key);unique.append(item)
+        key=(item["type"],re.sub(r"[^\w]+","",item["title"].casefold()),str(item.get("year") or ""))
+        if key in seen:
+            index=seen[key]
+            if not unique[index].get("thumbnail") and item.get("thumbnail"):unique[index]=item
+            continue
+        seen[key]=len(unique);unique.append(item)
     total=len(unique);start=(page-1)*PAGE_SIZE
     return {"items":unique[start:start+PAGE_SIZE],"total":total,"page":page,"pageSize":PAGE_SIZE,"hasMore":start+PAGE_SIZE<total}

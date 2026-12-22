@@ -64,6 +64,12 @@ class HelperTest(unittest.TestCase):
   out=self.media/'movies'/'Failure test'/'Test.mp4';self.assertFalse(out.exists());self.assertEqual(src.read_bytes(),original);self.assertEqual(list(out.parent.glob('.screenroom-copy-*')),[])
  def test_only_tracked(self):
   folder=self.staging/'Untracked';folder.mkdir();v=folder/'video.mp4';v.write_bytes(self.source.read_bytes());m=self.staging/'.screenroom-completed'/'SABnzbd_nzo_untracked.json';m.write_text(json.dumps({'ok':True,'folder':folder.name}));os.utime(m,(time.time()-10,time.time()-10));self.helper.check_imports();self.assertTrue(v.exists())
+ def test_local_inspect_and_frame(self):
+  import base64
+  id='local-'+hashlib.sha256(str(self.source.relative_to(self.media)).encode()).hexdigest()[:32]
+  self.assertEqual(self.helper.inspect(id)['width'],320)
+  data=base64.b64decode(self.helper.preview(id)['jpeg']);self.assertTrue(data.startswith(b'\xff\xd8\xff'));self.assertLess(len(data),80*1024)
+  with self.assertRaises(h.Refused):self.helper.inspect('../not-media')
  def test_delete_only_selected_video(self):
   another=self.media/'movies'/'Other.mp4';another.write_bytes(self.source.read_bytes());id='local-'+hashlib.sha256(str(self.source.relative_to(self.media)).encode()).hexdigest()[:32]
   self.helper.job={'id':id,'status':'encoding'}
