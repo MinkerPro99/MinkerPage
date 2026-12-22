@@ -172,3 +172,21 @@ class RequestsTest(unittest.TestCase):
             self.assertEqual(sess.post.call_args.kwargs['json'],{'start':True,'cancel':False})
             r.notify_index(self.root,{'key':'movie:9999','status':'complete','started':123},True,True)
             self.assertEqual(sess.post.call_count,2)
+
+    def test_missing_registration_not_an_indexer_rejection(self):
+        key='movie:9532'
+        with closing(catalog.database(self.root)) as c,c:
+            c.execute('INSERT INTO titles VALUES (?,?,?)',(key,json.dumps({'catalog_key':key,'id':'catalog-movie-9532','title':'Final Destination','year':'2000','type':'movie'}),1))
+        self.signin()
+        with patch.object(m.screenroom_open,'request') as worker,patch.object(r.requests,'Session') as http:
+            a=self.post({'key':key,'confirm':True,'acquire':True})
+            self.assertEqual(a.status_code,200)
+            row=a.json['requests'][0]
+            self.assertEqual(row['reason'],'source_not_registered')
+            self.assertIn('No search or download job was sent',row['message'])
+            self.assertEqual(self.client.get('/api/movies/requests').json['requests'][0]['reason'],'source_not_registered')
+            b=self.post({'key':self.key,'confirm':True,'acquire':True,'quality':{'min':'2160','max':0}})
+            mismatch=next(x for x in b.json['requests'] if x['key']==self.key)
+            self.assertEqual(mismatch['reason'],'quality_mismatch')
+            self.assertIn('resolution or file-size',mismatch['message'])
+            worker.assert_not_called();http.assert_not_called()

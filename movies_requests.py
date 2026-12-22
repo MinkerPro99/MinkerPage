@@ -70,6 +70,9 @@ def remove(root,key,season=None,episode=None):
         c.execute('DELETE FROM request_flow WHERE key=? AND scope=?',(key,wanted))
 
 ACTIVE={'starting','downloading','importing','indexing'}
+NO_REGISTERED='No reviewed authorized source is registered for this catalog identity. No search or download job was sent to Seerr, Radarr/Sonarr, the indexer or SABnzbd.'
+QUALITY_MISMATCH='A reviewed source exists, but it does not meet the selected resolution or file-size preference. Change quality preferences and retry.'
+SOURCE_INELIGIBLE='The registered source is not verified as Full HD or higher. No download job was submitted.'
 def flow(root,key,wanted):
     with closing(database(root)) as c:
         return c.execute('SELECT state,message,attempt,job_started,updated FROM request_flow WHERE key=? AND scope=?',(key,wanted)).fetchone()
@@ -78,8 +81,19 @@ def rows(root):
     with closing(database(root)) as c:
         result=[]
         for k,s,card,created,state,message,updated in c.execute('SELECT w.key,w.scope,w.card,w.created,f.state,f.message,f.updated FROM wanted w LEFT JOIN request_flow f ON w.key=f.key AND w.scope=f.scope ORDER BY w.created DESC LIMIT 1000'):
-            eligible=not s and screenroom_open.source_info(k) is not None
-            result.append({'key':k,'scope':s,'card':json.loads(card),'created':created,'status':state or ('requested' if eligible else 'no_source'),'message':message or ('Select Start download to use the reviewed source.' if eligible else 'No eligible authorized source available.'),'updated':updated or created})
+            source=screenroom_open.source_info(k) if not s else None
+            status=state or ('requested' if source else 'no_source')
+            reason=None
+            if status=='no_source':
+                if not source:
+                    reason='source_not_registered';message=NO_REGISTERED
+                elif source.get('resolution') not in ('1080p','1080p class','4K'):
+                    reason='source_not_verified_hd';message=SOURCE_INELIGIBLE
+                elif message==NO_REGISTERED:
+                    reason='source_added';message='A reviewed source is now registered. Retry to check its eligibility.'
+                else:
+                    reason='quality_mismatch';message=QUALITY_MISMATCH
+            result.append({'key':k,'scope':s,'card':json.loads(card),'created':created,'status':status,'reason':reason,'message':message or 'Select Start download to use the reviewed source.','updated':updated or created})
         return result
 
 def quality(value):
@@ -104,8 +118,12 @@ def start_reviewed(root,key,wanted,prefs=None,retry=False):
     existing=flow(root,key,wanted)
     if existing and existing[0] in ACTIVE and now-existing[4]<120:return
     if existing and existing[0]=='available':return
-    if not source or source.get('resolution') not in ('1080p','1080p class','4K') or (pref['min']=='2160' and source['resolution']!='4K') or (pref['max'] and source['size']>pref['max']*1024**3):
-        _set(root,key,wanted,'no_source','No eligible authorized source matches this title and quality preference.',attempt)
+    rejection=None
+    if not source:rejection=NO_REGISTERED
+    elif source.get('resolution') not in ('1080p','1080p class','4K'):rejection=SOURCE_INELIGIBLE
+    elif (pref['min']=='2160' and source['resolution']!='4K') or (pref['max'] and source['size']>pref['max']*1024**3):rejection=QUALITY_MISMATCH
+    if rejection:
+        _set(root,key,wanted,'no_source',rejection,attempt)
         return
     # Preserve idempotence across web workers. Retry is a separate explicit click.
     with closing(database(root)) as c,c:
