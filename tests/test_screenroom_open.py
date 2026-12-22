@@ -7,8 +7,8 @@ from screenroom_helper import Helper
 
 class Response(io.BytesIO):
     status=200
-    def __init__(self,body,declared):
-        super().__init__(body);self.headers=email.message.Message();self.headers['Content-Type']='video/webm';self.headers['Content-Length']=str(declared)
+    def __init__(self,body,declared,mime='video/webm'):
+        super().__init__(body);self.headers=email.message.Message();self.headers['Content-Type']=mime;self.headers['Content-Length']=str(declared)
 
 class OpenDownloads(unittest.TestCase):
     def setUp(self):
@@ -81,7 +81,7 @@ class OpenDownloads(unittest.TestCase):
             return {'id':int(key.split(':')[1]),'title':source['title'],'release_date':str(source['year'])+'-01-01','poster_path':'/poster.jpg'}
         with patch.object(c,'api',side_effect=api):
             result=c.reviewed(root,'',1,o.SOURCES)
-            self.assertEqual(result['total'],8);self.assertEqual({x['catalog_key'] for x in result['items']},set(o.SOURCES))
+            self.assertEqual(result['total'],9);self.assertEqual({x['catalog_key'] for x in result['items']},set(o.SOURCES))
             self.assertEqual(c.reviewed(root,'Tears',1,o.SOURCES)['items'][0]['catalog_key'],'movie:133701')
             self.assertTrue(all('url' not in x for x in result['items']))
         self.assertEqual(o.canonical('movie:1177628'),'Wing It (2023) [tmdbid-1177628]')
@@ -117,3 +117,17 @@ class OpenDownloads(unittest.TestCase):
                 self.assertEqual(cl.get('/api/movies/open/options?key=movie:45745&url=https://example.org/video').status_code,400)
                 self.assertEqual(cl.get('/api/movies/open/options?key=movie:45745&key=movie:123').status_code,400)
                 requests_mock.assert_not_called();download_mock.assert_not_called()
+
+    def test_reviewed_mp4_checksum_mismatch_never_imports(self):
+        key='movie:20529'
+        self.assertEqual(o.source_info(key)['container'],'MP4')
+        self.assertEqual(o.source_info(key)['codec'],'H264')
+        self.assertNotIn('sha1',o.source_info(key))
+        folder=self.staging/o.canonical(key);folder.mkdir()
+        self.worker.job={'key':key,'status':'downloading'}
+        self.assertTrue(o.relative_path(key).endswith('.mp4'))
+        with patch.dict(o.SOURCES[key],{'size':3}),patch.object(o,'open_source',return_value=Response(b'bad',3,'video/mp4')),patch.object(o,'helper_request') as helper:
+            self.worker.run(key,folder,self.staging/'.screenroom-completed')
+        self.assertEqual(self.worker.status()['status'],'error')
+        self.assertIn('checksum',self.worker.status()['error'])
+        self.assertFalse(list(folder.iterdir()));helper.assert_not_called()

@@ -190,3 +190,13 @@ class RequestsTest(unittest.TestCase):
             self.assertEqual(mismatch['reason'],'quality_mismatch')
             self.assertIn('resolution or file-size',mismatch['message'])
             worker.assert_not_called();http.assert_not_called()
+
+    def test_newly_registered_source_with_old_worker_has_clear_blocker(self):
+        self.signin()
+        with patch.object(m.screenroom_open,'request',return_value={'job':None,'sources':['movie:45745']}) as worker:
+            a=self.post({'key':'movie:20529','confirm':True,'acquire':True})
+            self.assertEqual(a.status_code,200)
+            row=a.json['requests'][0]
+            self.assertEqual(row['status'],'blocked')
+            self.assertIn('registry update',row['message'])
+            worker.assert_called_once_with('GET','/status')

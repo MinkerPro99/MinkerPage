@@ -461,7 +461,7 @@ def create_movies_blueprint(get_db_connection=None):
             for job in open_jobs:
                 key=job.get('key');source=screenroom_open.source_info(key)
                 if not source or job.get('status')!='complete':continue
-                name=screenroom_open.canonical(key);relative=f'movies/{name}/{name}.webm'
+                relative=screenroom_open.relative_path(key)
                 local_id='local-'+hashlib.sha256(relative.encode()).hexdigest()[:32]
                 item=local.get(local_id)
                 if not item or item.get('catalog_key') or not _stored(root,item) or item['path'].stat().st_size!=source['size']:continue
@@ -486,8 +486,8 @@ def create_movies_blueprint(get_db_connection=None):
                 latest=open_jobs[0] if open_jobs else None
                 movies_requests.reconcile(root,latest,available,worker_ready=open_ready)
                 if latest and latest.get("status")=="complete" and screenroom_open.source_info(latest.get("key")):
-                    key=latest["key"];source=screenroom_open.source_info(key);name=screenroom_open.canonical(key)
-                    relative=f"movies/{name}/{name}.webm";local_id="local-"+hashlib.sha256(relative.encode()).hexdigest()[:32]
+                    key=latest["key"];source=screenroom_open.source_info(key)
+                    relative=screenroom_open.relative_path(key);local_id="local-"+hashlib.sha256(relative.encode()).hexdigest()[:32]
                     actual=local.get(local_id)
                     verified=bool((key,"") in available and actual and actual.get("catalog_key")==key and _stored(root,actual) and actual["path"].stat().st_size==source["size"])
                     movies_requests.notify_index(root,latest,verified,local_id in mapping and actual is not None and actual.get("catalog_key")==key)
@@ -678,9 +678,7 @@ def create_movies_blueprint(get_db_connection=None):
         if source and source.get('resolution') in ('1080p','1080p class','4K'):
             # Only fixed, individually reviewed licensed sources are eligible.
             # The source registry currently lists a single approved encode per identity.
-            option={**source,'key':key,'container':'WebM'}
-            if screenroom_open.SOURCES[key]['url'].endswith('.1080p.vp9.webm'):
-                option['codec']='VP9'
+            option={**source,'key':key}
             options.append(option)
         return jsonify(key=key,options=options[:5])
 

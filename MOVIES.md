@@ -219,3 +219,21 @@ or retrieve subtitles from outside services.
 All new state is in the existing private media root; no service restart
 beyond the normal deployed MinkerPage API is necessary. No new public port,
 file organizer, automatic downloader, or destructive migration is introduced.
+
+### Reviewed feature-length MP4
+
+The fixed source registry additionally includes Nina Paley's **Sita Sings the
+Blues (2008)**, TMDB 20529. The creator's [official download page](https://www.sitasingstheblues.com/watch.html)
+links the original at [Internet Archive](https://archive.org/details/Sita_Sings_the_Blues),
+which reports CC0 for the work, a 1920×1080 H.264 MP4, 4,428,753,160 bytes and
+4,891.24 seconds. The exact HTTPS archive storage URL returned HTTP 200 with
+that content length and media type. The worker checks fixed file length,
+content type and the archive-published SHA-1 before handing the completed
+file to the existing verifier/importer. No arbitrary MP4 URL or source search
+is accepted. Existing WebM identities and paths are unchanged.
+
+Update `/usr/local/lib/screenroom_open.py` from the deployed site code and
+restart `screenroom-open` only when no transfer is running. The existing
+helper's disk reserve, file checks and antivirus limits remain unchanged;
+if its optional antivirus refuses large files, the file remains held instead
+of bypassing the scan. This new title is not offered by an older worker.

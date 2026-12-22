@@ -133,6 +133,10 @@ def start_reviewed(root,key,wanted,prefs=None,retry=False):
         c.execute('INSERT INTO request_flow VALUES (?,?,?,?,?,?,?) ON CONFLICT(key,scope) DO UPDATE SET state=excluded.state,message=excluded.message,attempt=excluded.attempt,job_started=NULL,updated=excluded.updated',(key,wanted,'starting','Approved source selected; starting download.',attempt,None,now))
     try:
         result=screenroom_open.request('GET','/status')
+        supported=result.get('sources')
+        if isinstance(supported,list) and key not in supported:
+            _set(root,key,wanted,'blocked','The reviewed source is registered, but the downloader service needs its source registry update.',attempt,expected=attempt)
+            return
         job=result.get('job') or {}
         if not isinstance(job,dict):job={}
         # Adopt an existing active transfer of this exact verified identity.
@@ -203,10 +207,9 @@ def notify_index(root,job,verified,indexed):
         else:
             token=movies_jellyfin.key(root)
             if not token or not claim_notice(root,key,started,'jellyfin'):return
-            name=screenroom_open.canonical(key)
             url=movies_jellyfin.BASE+'/Library/Media/Updated'
             headers={'Authorization':f'MediaBrowser Token="{token}"'}
-            payload={'Updates':[{'Path':f'/media/movies/{name}/{name}.webm'}]}
+            payload={'Updates':[{'Path':'/media/'+screenroom_open.relative_path(key)}]}
         with requests.Session() as session:
             session.trust_env=False
             with session.post(url,headers=headers,json=payload,timeout=(1,3),allow_redirects=False,stream=True) as response:

@@ -6,6 +6,7 @@ The unprivileged helper performs the existing video validation and publication.
 from __future__ import annotations
 import argparse
 import http.client
+import hashlib
 import http.server
 import json
 import os
@@ -53,14 +54,34 @@ SOURCES={
     'movie:1177628': dict(title='Wing It!',year=2023,size=36196718,resolution='1080p',duration=238,
         url='https://upload.wikimedia.org/wikipedia/commons/3/38/WING_IT%21_-_Blender_Open_Movie-full_movie.webm',
         credit='Blender Foundation · CC BY 4.0',license='https://creativecommons.org/licenses/by/4.0/',source_link='https://commons.wikimedia.org/wiki/File:WING_IT!_-_Blender_Open_Movie-full_movie.webm'),
+    # Creator's official watch/download page links this exact Internet Archive
+    # original; Archive metadata supplies length, resolution and SHA-1.
+    'movie:20529': dict(title='Sita Sings the Blues',year=2008,size=4428753160,resolution='1080p',duration=4891,
+        url='https://dn800305.us.archive.org/0/items/Sita_Sings_the_Blues/Sita_Sings_the_Blues_1080p.mp4',
+        extension='.mp4',codec='H264',sha1='2a620870613efd2cb8a74d00e7814d36f03e215d',
+        credit='Nina Paley · creator-published download, CC0',license='https://creativecommons.org/publicdomain/zero/1.0/',
+        source_link='https://www.sitasingstheblues.com/watch.html'),
 }
 
 def source_info(key):
     source=SOURCES.get(key)
-    return {k:source[k] for k in ('title','year','size','resolution','duration','credit','license','source_link')} if source else None
+    if not source:return None
+    data={k:source[k] for k in ('title','year','size','resolution','duration','credit','license','source_link')}
+    data['container']='MP4' if extension(key)=='.mp4' else 'WebM'
+    if source.get('codec'):data['codec']=source['codec']
+    elif source['url'].endswith('.1080p.vp9.webm'):data['codec']='VP9'
+    return data
+
+def extension(key):
+    ext=SOURCES[key].get('extension','.webm')
+    if ext not in ('.webm','.mp4'):raise ValueError('Unsupported reviewed video container')
+    return ext
 
 def canonical(key):
     s=SOURCES[key];title=s['title'].replace('!','');return f"{title} ({s['year']}) [tmdbid-{key.split(':')[1]}]"
+
+def filename(key):return canonical(key)+extension(key)
+def relative_path(key):return f'movies/{canonical(key)}/{filename(key)}'
 
 class Refused(Exception):pass
 
@@ -101,7 +122,7 @@ class Downloader:
 
     def start(self,key):
         if not isinstance(key,str) or key not in SOURCES:raise Refused('No reviewed download source for this title.')
-        s=SOURCES[key];base=canonical(key);target=self.media/'movies'/base/(base+'.webm')
+        s=SOURCES[key];base=canonical(key);target=self.media/'movies'/base/filename(key)
         with self.lock:
             if self.job and self.job['status'] in ACTIVE:raise Refused('A licensed download is already running.')
             if target.is_file():raise Refused('This file is already in your library. Refresh Jellyfin metadata.')
@@ -119,20 +140,24 @@ class Downloader:
             return dict(self.job)
 
     def run(self,key,folder,marker_dir):
-        s=SOURCES[key];base=canonical(key);partial=folder/'.download.part';final=folder/(base+'.webm');received=0
+        s=SOURCES[key];base=canonical(key);partial=folder/'.download.part';final=folder/filename(key);received=0
+        digest=hashlib.sha1(usedforsecurity=False) if s.get('sha1') else None
+        expected_type={'.webm':'video/webm','.mp4':'video/mp4'}[extension(key)]
         try:
             start=time.monotonic();last=start
             with open_source(s) as response:
-                if response.status!=200 or int(response.headers.get('Content-Length',0))!=s['size'] or response.headers.get_content_type()!='video/webm':
+                if response.status!=200 or int(response.headers.get('Content-Length',0))!=s['size'] or response.headers.get_content_type()!=expected_type:
                     raise Refused('The reviewed source no longer matches its expected size or video type.')
                 with partial.open('xb') as out:
                     while chunk:=response.read(256*1024):
                         received+=len(chunk)
                         if received>s['size'] or time.monotonic()-start>3600:raise Refused('Download exceeded its expected size or time limit.')
                         out.write(chunk)
+                        if digest is not None:digest.update(chunk)
                         if time.monotonic()-last>=1:self.update(received=received);last=time.monotonic()
                     out.flush();os.fsync(out.fileno())
             if received!=s['size']:raise Refused('Incomplete download; nothing imported.')
+            if digest is not None and digest.hexdigest()!=s['sha1']:raise Refused('The downloaded file does not match its reviewed checksum; nothing imported.')
             # Only a complete, fixed-size video is submitted to the existing sandboxed importer.
             os.link(partial,final,follow_symlinks=False);partial.unlink()
             job_id=str(uuid.uuid4())
