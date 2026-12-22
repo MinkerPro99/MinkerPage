@@ -104,3 +104,16 @@ class RequestsTest(unittest.TestCase):
         v=self.client.get(path+'/'+track['id']);self.assertEqual(v.status_code,200);self.assertTrue(v.data.startswith(b'WEBVTT'));self.assertIn(b'Test caption',v.data)
         self.assertEqual(other.get(path+'/'+track['id']).status_code,401)
         self.assertEqual(self.client.get(path+'/sub-'+'f'*32).status_code,404)
+
+    def test_seerr_token_accepts_punctuation_not_header_injection(self):
+        p=self.root/'seerr-token.txt'
+        token='A'*65+'+/='
+        p.write_text(token+'\n');p.chmod(0o600)
+        self.assertEqual(len(token),68)
+        self.assertEqual(r.seerr_token(self.root),token)
+        p.write_text('A'*20+'\nX-Injected: bad')
+        self.assertEqual(r.seerr_token(self.root),'')
+        p.write_text('A'*20+' bad')
+        self.assertEqual(r.seerr_token(self.root),'')
+        p.write_text(token);p.chmod(0o644)
+        self.assertEqual(r.seerr_token(self.root),'')

@@ -70,7 +70,8 @@ def seerr_token(root):
             s=os.fstat(f.fileno())
             if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.geteuid() or s.st_mode&0o077 or s.st_size>512:return ''
             t=f.read().strip()
-            return t if re.fullmatch(r'[A-Za-z0-9_-]{16,256}',t) else ''
+            # Accept printable non-space ASCII, including Base64 punctuation, but never control characters.
+            return t if re.fullmatch(r'[!-~]{16,256}',t) else ''
     except (OSError,UnicodeError):return ''
 
 def seerr_status(root,key):
