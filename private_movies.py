@@ -441,7 +441,7 @@ def create_movies_blueprint(get_db_connection=None):
             local = _library(root)
             mapping,jellyfin_status=movies_jellyfin.snapshot(root)
             matched=sum(id in mapping for id in local)
-            movies_jellyfin.enrich(local,mapping)
+            movies_jellyfin.enrich(local,mapping,root)
             open_ready=False; open_jobs=[]; open_sources=[]
             try:
                 result=screenroom_open.request('GET','/status')

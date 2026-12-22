@@ -49,3 +49,45 @@ class Catalogue(unittest.TestCase):
     mapping=j.map_items(rows)
     self.assertEqual(mapping[j.local_id(rows[1]['Path'])]['catalog_key'],'tv:303')
     self.assertEqual(mapping[j.local_id(rows[2]['Path'])]['catalog_key'],'movie:1')
+
+ def test_imdb_identity_crosswalk_only_for_existing_files(self):
+    local='/media/movies/Synthetic.mp4';unowned='/media/movies/Not local.mp4'
+    rows=[
+      {'Type':'Movie','Id':'a'*32,'Name':'Same title','ProviderIds':{'Imdb':'tt1234567'},'Path':local},
+      {'Type':'Movie','Id':'b'*32,'Name':'Same title','ProviderIds':{'Imdb':'tt1234568'},'Path':unowned},
+      {'Type':'Movie','Id':'c'*32,'Name':'Already matched','ProviderIds':{'Imdb':'tt1234569','Tmdb':'55'},'Path':'/media/movies/Native.mp4'},
+      {'Type':'Series','Id':'d'*32,'ProviderIds':{'Imdb':'tt7654321'}},
+      {'Type':'Episode','Id':'e'*32,'Name':'Episode','SeriesName':'Example','SeriesId':'d'*32,'ParentIndexNumber':1,'IndexNumber':2,'ProviderIds':{'Imdb':'tt9999999'},'Path':'/media/series/Example/ep2.mp4'},
+    ]
+    mapping=j.map_items(rows)
+    items={j.local_id(x):{'title':'Raw','stored':True} for x in (local,'/media/movies/Native.mp4','/media/series/Example/ep2.mp4')}
+    def finder(key,path,params):
+        self.assertEqual(key,'x'*32);self.assertEqual(params['external_source'],'imdb_id')
+        if path=='/find/tt1234567':return {'movie_results':[{'id':100,'media_type':'movie'}],'tv_results':[]}
+        if path=='/find/tt7654321':return {'tv_results':[{'id':400,'media_type':'tv'}],'movie_results':[]}
+        raise AssertionError(path)
+    with patch.object(c,'api',side_effect=finder) as api:
+        j.enrich(items,mapping,self.root)
+        j.enrich(items,mapping,self.root)
+        self.assertEqual(api.call_count,2)
+    self.assertEqual(items[j.local_id(local)]['catalog_key'],'movie:100')
+    self.assertEqual(items[j.local_id(local)]['jellyfin_group'],'movie:tmdb:100')
+    self.assertEqual(items[j.local_id('/media/movies/Native.mp4')]['catalog_key'],'movie:55')
+    ep=items[j.local_id('/media/series/Example/ep2.mp4')]
+    self.assertEqual(ep['catalog_key'],'tv:400');self.assertEqual(ep['episode'],2)
+    self.assertNotIn('_imdb_identity',ep)
+    self.assertNotIn(j.local_id(unowned),items)
+
+ def test_imdb_ambiguous_not_playable_and_cached(self):
+    ids={('movie','tt1111111'),('tv','tt2222222')}
+    with patch.object(c,'api',return_value={'movie_results':[{'id':1},{'id':2}],'tv_results':[]}) as api:
+        self.assertEqual(c.resolve_imdb(self.root,ids),{})
+        self.assertEqual(c.resolve_imdb(self.root,ids),{})
+        self.assertEqual(api.call_count,2)
+
+ def test_imdb_no_token_or_invalid_id_avoids_api(self):
+    with patch.object(c,'api') as api:
+        self.assertEqual(c.resolve_imdb(self.root,{('movie','../../secret'),('person','tt1234567')}),{})
+        self.token.unlink()
+        self.assertEqual(c.resolve_imdb(self.root,{('movie','tt1234567')}),{})
+        api.assert_not_called()

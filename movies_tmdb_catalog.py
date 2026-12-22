@@ -16,7 +16,7 @@ def clean(value,limit=180):
     return ' '.join(value.split())[:limit] if isinstance(value,str) else ''
 
 def api(token,path,params):
-    if path not in ALLOWED and not re.fullmatch(r'/movie/[1-9][0-9]{0,11}',path):raise ValueError('Unsupported metadata request')
+    if path not in ALLOWED and not re.fullmatch(r'/movie/[1-9][0-9]{0,11}|/find/tt[0-9]{5,15}',path):raise ValueError('Unsupported metadata request')
     with requests.Session() as sess:
         sess.trust_env=False
         with sess.get(BASE+path,params=params,headers={'Authorization':'Bearer '+token,'Accept':'application/json'},timeout=(3,7),stream=True,allow_redirects=False) as response:
@@ -40,6 +40,7 @@ def database(root):
     conn=sqlite3.connect(path,timeout=3)
     conn.execute('CREATE TABLE IF NOT EXISTS pages (key TEXT PRIMARY KEY, data TEXT NOT NULL, expires INTEGER NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS titles (id TEXT PRIMARY KEY, data TEXT NOT NULL, touched INTEGER NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS imdb_links (kind TEXT NOT NULL, imdb TEXT NOT NULL, catalog_key TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(kind,imdb))')
     return conn
 
 def cached(root,cache_key,loader,ttl,title_records=False):
@@ -138,3 +139,51 @@ def reviewed(root,query,page,sources):
             return {'id':'catalog-movie-'+str(identifier),'catalog_key':key,'title':source['title'],'year':str(source['year']),'type':'movie','stored':False,'downloadable':False,'managed':False}
     with ThreadPoolExecutor(max_workers=4) as pool:items=list(pool.map(load_title,selected))
     return {'items':items,'total':total,'page':page,'pageSize':PAGE_SIZE,'hasMore':page*PAGE_SIZE<total,'configured':True}
+
+
+def resolve_imdb(root, identities):
+    """Metadata-only IMDb -> TMDB lookup for existing local library items.
+
+    The source is Jellyfin's verified provider ID, not a title or filename.
+    Never map an ambiguous result; never return a playable media/source URL.
+    Cache independently of browse pages; limit uncached lookups per refresh.
+    """
+    token=movies_posters.token(root)
+    if not token:return {}
+    identities=sorted({(k,i) for k,i in identities if k in ('movie','tv') and isinstance(i,str) and re.fullmatch(r'tt[0-9]{5,15}',i)})
+    if not identities:return {}
+    now=int(time.time());found={};missing=[]
+    try:
+        with closing(database(root)) as conn:
+            for kind,imdb in identities:
+                row=conn.execute('SELECT catalog_key FROM imdb_links WHERE kind=? AND imdb=? AND expires>=?',(kind,imdb,now)).fetchone()
+                if row is not None:
+                    if re.fullmatch(kind+r':[1-9][0-9]{0,11}',row[0]):found[(kind,imdb)]=row[0]
+                else:missing.append((kind,imdb))
+    except (sqlite3.Error,OSError,RuntimeError,ValueError):
+        # If private persistent caching is unavailable, do not repeatedly hit TMDB.
+        return found
+    def lookup(identity):
+        kind,imdb=identity
+        try:
+            data=api(token,'/find/'+imdb,{'external_source':'imdb_id','language':'en-US'})
+            rows=data.get('movie_results' if kind=='movie' else 'tv_results')
+            if not isinstance(rows,list):raise ValueError('Invalid find results')
+            ids={r['id'] for r in rows if isinstance(r,dict) and r.get('adult') is not True and type(r.get('id')) is int and 0<r['id']<10**12 and r.get('media_type',kind)==kind}
+            # Distinct provider IDs are never guessed between; malformed rows also
+            # cannot create a verified identity.
+            catalog_key=kind+':'+str(next(iter(ids))) if len(ids)==1 else ''
+            return kind,imdb,catalog_key,now+(30*86400 if catalog_key else 3600)
+        except (requests.RequestException,RuntimeError,TypeError,ValueError,AttributeError):
+            return kind,imdb,'',now+120
+    if missing:
+        with ThreadPoolExecutor(max_workers=4) as pool:resolved=list(pool.map(lookup,missing[:4]))
+        for kind,imdb,key,expiry in resolved:
+            if key:found[(kind,imdb)]=key
+        try:
+            with closing(database(root)) as conn,conn:
+                conn.executemany('INSERT INTO imdb_links VALUES (?,?,?,?) ON CONFLICT(kind,imdb) DO UPDATE SET catalog_key=excluded.catalog_key,expires=excluded.expires',resolved)
+                conn.execute('DELETE FROM imdb_links WHERE expires<?',(now,))
+                conn.execute('DELETE FROM imdb_links WHERE rowid IN (SELECT rowid FROM imdb_links ORDER BY expires DESC LIMIT -1 OFFSET 10000)')
+        except (sqlite3.Error,OSError,RuntimeError,ValueError):pass
+    return found

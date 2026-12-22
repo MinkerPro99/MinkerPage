@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib,json,math,os,re,stat,threading,time
 from pathlib import PurePosixPath
 import requests
+import movies_tmdb_catalog
 
 BASE='http://127.0.0.1:18096'
 GUID=re.compile(r'^[0-9a-fA-F]{32}$|^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
@@ -65,13 +66,15 @@ def metadata(row,source,series_catalog=None):
         if type(season) is int and 0<=season<=999:result['season']=season
         if type(episode) is int and 0<=episode<=9999:result['episode']=episode
         if sid and 'season' in result and 'episode' in result:result['jellyfin_group']=f'episode:{sid}:{season}:{episode}'
-        tmdb=(series_catalog or {}).get(sid)
-        if tmdb:result['catalog_key']='tv:'+tmdb
+        series_ids=(series_catalog or {}).get(sid,{})
+        if series_ids.get('tmdb'):result['catalog_key']='tv:'+series_ids['tmdb']
+        elif series_ids.get('imdb'):result['_imdb_identity']=('tv',series_ids['imdb'])
     else:
         ids=row.get('ProviderIds') if isinstance(row.get('ProviderIds'),dict) else {}
         tmdb=str(ids.get('Tmdb') or '');imdb=str(ids.get('Imdb') or '')
         result['jellyfin_group']='movie:tmdb:'+tmdb if re.fullmatch(r'\d{1,12}',tmdb) else 'movie:imdb:'+imdb if re.fullmatch(r'tt\d{5,15}',imdb) else 'movie:jellyfin:'+jid
-        if re.fullmatch(r'\d{1,12}',tmdb):result['catalog_key']='movie:'+tmdb
+        if re.fullmatch(r'[1-9]\d{0,11}',tmdb):result['catalog_key']='movie:'+tmdb
+        elif re.fullmatch(r'tt\d{5,15}',imdb):result['_imdb_identity']=('movie',imdb)
     streams=source.get('MediaStreams') if isinstance(source,dict) else None
     if isinstance(streams,list):
         for v in streams:
@@ -95,7 +98,10 @@ def map_items(rows):
         if not isinstance(row,dict) or row.get('Type')!='Series':continue
         id=guid(row.get('Id'));ids=row.get('ProviderIds') if isinstance(row.get('ProviderIds'),dict) else {}
         tmdb=str(ids.get('Tmdb') or '')
-        if id and re.fullmatch(r'\d{1,12}',tmdb):series_catalog[id]=tmdb
+        imdb=str(ids.get('Imdb') or '')
+        if id:
+            series_catalog[id]={'tmdb':tmdb if re.fullmatch(r'[1-9]\d{0,11}',tmdb) else '',
+                                'imdb':imdb if re.fullmatch(r'tt\d{5,15}',imdb) else ''}
     for row in rows:
         if not isinstance(row,dict) or row.get('Type') not in ('Movie','Episode') or row.get('IsPlaceHolder') is True or row.get('IsMissing') is True:continue
         sources=row.get('MediaSources') if isinstance(row.get('MediaSources'),list) else []
@@ -137,12 +143,18 @@ def image(root,ref,backdrop=False):
     if raw.startswith(b'\x89PNG\r\n\x1a\n'):return raw,'image/png'
     raise RuntimeError('Artwork unavailable')
 
-def enrich(items,mapping):
+def enrich(items,mapping,root=None):
     """Only attach metadata to files already validated by the authenticated local library."""
+    # Only query external identifiers belonging to actual local files, never catalog search results.
+    needed={mapping[id]['_imdb_identity'] for id in items if id in mapping and '_imdb_identity' in mapping[id] and not mapping[id].get('catalog_key')}
+    crosswalk=movies_tmdb_catalog.resolve_imdb(root,needed) if root is not None and needed else {}
     for id,item in items.items():
         matched=mapping.get(id)
         if not matched:continue
-        item.update({k:v for k,v in matched.items() if k not in ('poster_ref','backdrop_ref')})
+        item.update({k:v for k,v in matched.items() if k not in ('poster_ref','backdrop_ref','_imdb_identity')})
+        if not matched.get('catalog_key') and (resolved:=crosswalk.get(matched.get('_imdb_identity'))):
+            item['catalog_key']=resolved
+            if resolved.startswith('movie:'):item['jellyfin_group']='movie:tmdb:'+resolved.split(':')[1]
         if matched.get('poster_ref'):
             item.update(thumbnail='/api/movies/thumbnail/'+id,artwork_kind='poster')
         if matched.get('backdrop_ref'):
